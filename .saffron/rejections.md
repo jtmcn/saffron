@@ -3375,3 +3375,30 @@ critic's own, so they have no line.
 - `SA-0425` (#1315): two comments wrote a bare "stage" and "pool", which
   `CONTEXT.md` lists to avoid. **Bucket 1**. **Landed:** a review commit on
   #1315, and a record line on item 174 for the gate.
+
+## 2026-11-27, spec loop run 86 (#1327, #1336, #1337, #1333)
+
+- `SA-0429` (#1327): a test helper restated `_seed_task`. **Bucket 3**.
+  **Landed:** a review commit on #1327.
+- `SA-0429` (#1327): the repeat adopt the witness called red was a decline,
+  not a red re-gate. **Bucket 3**. **Landed:** a review commit on #1327.
+- `SA-0429` (#1327): two comments went stale beside the change. **Bucket 2**.
+  **Landed:** a review commit on #1327.
+- `SA-0431` (#1336): the raised pair's summary line was pinned only by
+  substring. **Bucket 3**. **Landed:** a review commit on #1336.
+- `SA-0431` (#1336): five docstrings still said only anchored concerns are
+  answered. **Bucket 2**. **Landed:** a review commit on #1336.
+- `SA-0431` (#1336): REBUT left a test file unformatted, so the cell ended red
+  on format alone. **Bucket 1**. **Landed:** a review commit on #1336, and a
+  record line on b-0bd346 for the repair turn.
+- `SA-0432` (#1337): seven probe gaps, among them a keepalive witness that drove
+  one push and an interrupt witness that let a live ssh pass. **Bucket 3**.
+  **Landed:** a review commit on #1337.
+- `SA-0432` (#1337): the stall witness never read that a refusal reached ssh.
+  **Bucket 3**. **Landed:** a review commit on #1337.
+- `SA-0432` (#1337): the keepalive members never read that their own stand-in
+  ran. **Bucket 3**. **Landed:** a review commit on #1337.
+- `SA-0441` (#1333): the preserve witness never drove a state outside the kept
+  set or an empty url. **Bucket 3**. **Landed:** a review commit on #1333.
+- `SA-0441` (#1333): a docstring cited `cli.py` by line. **Bucket 2**.
+  **Landed:** a review commit on #1333.
