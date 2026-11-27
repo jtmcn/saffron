@@ -1,11 +1,12 @@
 ---
 id: b-f7db70
 title: "A kept `ORPHANED` task is resumed past its adopted pull request, and a green cell force-pushes over the by-hand head"
-status: open
+status: done
+closed: 2026-11-27
 tier: 2
 filed: 2026-11-23
 specs: [SA-0430]
-prs: []
+prs: [1320]
 commits: []
 cites: [§3.3, §5.7]
 related: [b-619b7d, b-f582ee]
@@ -37,3 +38,5 @@ over such a row, before and after the url is set, is the witness.
 
 - 2026-11-23: filed from the spec loop's run 85.
 - 2026-11-23: specced as `SA-0430`.
+- 2026-11-27: done in #1320 (`SA-0430`), from the spec loop's run 86. A plain
+  scan refuses an `ORPHANED` task that carries a `pr_url` as `open_pr_on_spec`.

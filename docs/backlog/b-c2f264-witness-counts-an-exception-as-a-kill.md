@@ -1,11 +1,12 @@
 ---
 id: b-c2f264
 title: The witness gate counts a wrong version killed only by an exception as caught
-status: open
+status: done
+closed: 2026-11-27
 tier: 2
 filed: 2026-11-20
 specs: [SA-0431]
-prs: []
+prs: [1336]
 commits: []
 cites: [§5.4.1]
 related: [b-7f6ce2]
@@ -37,3 +38,7 @@ language knowledge (§2.1).
 - 2026-11-20: filed from the spec loop's run 81. The review commit on #1281
   swapped each lookup for `.get` and `in`, and all fifteen then died by an
   assertion.
+- 2026-11-27: done in #1336 (`SA-0431`), from the spec loop's run 86. Policy
+  declares `witness.assertion`, and a wrong version killed only by a raise
+  reads as a survivor. The cell ended `EXHAUSTED`, and the delegate adopted
+  it after two review commits.

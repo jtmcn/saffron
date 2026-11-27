@@ -1,11 +1,12 @@
 ---
 id: b-619b7d
 title: "`saffron adopt` keeps a task `EXHAUSTED`, refuses `MERGE_FAILED`, and nothing moves a fixed task back to waiting, so its children stay refused"
-status: partial
+status: done
+closed: 2026-11-27
 tier: 2
 filed: 2026-10-19
 specs: [SA-0313, SA-0374, SA-0429]
-prs: [961, 1166]
+prs: [961, 1166, 1327]
 commits: []
 cites: [§4.2.1]
 related: [b-dc5212, b-6b06e1]
@@ -61,3 +62,7 @@ as `regate` then `adopt`. A test drives each route and starts a child on it.
   `SA-0419`'s `REBUTTAL_UNJUDGED` task, whose REBUT died on an API error. So
   #1290 merged with no adopted task.
 - 2026-11-23: recurred twice in the spec loop's run 84. `saffron adopt` refused `SA-0423`'s `ORPHANED` task (#1305) and `SA-0424`'s `REBUTTAL_UNJUDGED` task (#1310). Each by-hand pull request merged with no adopted task, and `SA-0425` stayed refused behind `SA-0424`.
+- 2026-11-27: done in #1327 (`SA-0429`), from the spec loop's run 86. `saffron adopt`
+  takes a `REBUTTAL_UNJUDGED` or `ORPHANED` task and moves it on a green re-gate.
+  `tests/test_cli.py` starts a child on every adoptable route. Batch 110's
+  `SA-0432` took the new route from `REBUTTAL_UNJUDGED` and reached `READY_FOR_REVIEW`.

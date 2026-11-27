@@ -32,3 +32,7 @@ follow-up takes the next id.
 ## Record
 
 - 2026-11-17: filed from the spec loop's run 78.
+- 2026-11-27: recurred in the spec loop's run 86. Spec pull request #1332 held
+  `SA-0441`, and finish 110 minted its follow-up as `SA-0441` too. Neither
+  `next-id` nor the follow-up mint reads an open spec pull request. The
+  delegate renumbered the spec to `SA-0444`.

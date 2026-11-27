@@ -83,10 +83,6 @@ back, and re-verification went red.
 
 ### Tier 2 — the morning after
 
-**Placed 2026-11-23**, from `SA-0429`'s spec chain: **b-f7db70**. A kept
-`ORPHANED` task is resumed past its adopted pull request, and a green cell
-force-pushes over the by-hand head.
-
 **Placed 2026-11-07**, in grooming, from three open items no tier named:
 ~~**b-a714d2**~~, **b-d9ed45**, then ~~**b-2bc0d5**~~. A second batch stamps a live
 task `ORPHANED`, because nothing holds one batch at a time. A second run of one
@@ -103,7 +99,7 @@ call explains.
 **Placed 2026-10-17**, from the spec loop's run 43: **b-3a79a0**. The loop's
 driver orders a stack by `depends_on`, not by the stack base a batch built.
 
-**Placed 2026-10-19**, from the spec loop's run 44: **b-619b7d**, **b-71e2df**,
+**Placed 2026-10-19**, from the spec loop's run 44: ~~**b-619b7d**~~, **b-71e2df**,
 ~~**b-32b3db**~~, ~~**b-3a3081**~~, then ~~**b-80cc6e**~~. An adopted task keeps its
 failed state, so its children stay refused. A spec named a module its own
 `forbidden` list made impossible. A multi-line constant derives no mutant.
@@ -199,11 +195,6 @@ resumed row keeps a stale merged head. The end review grades heads from
 before the review commits. A `run` route prints nothing. The driver's
 `stack` misreads a stack batch's chain, and its `record` refuses a follow-up.
 
-**Placed 2026-10-10**, from the spec loop's run 33: ~~**b-c9a913**~~, then
-**b-27bacc**. A criterion probe is judged against its declared witness
-alone, so a blocker another test kills stands after REBUT. A stack batch's
-follow-ups are pooled for their own `depends_on`.
-
 **Placed 2026-10-11**, from the spec loop's run 34: **b-f7a591**,
 ~~**b-d0fed8**~~, **b-2f4746**, then ~~**b-e7b6a2**~~. A lens that errors drops the
 host's own probe blockers filed under it. A batch stopped before its row
@@ -253,20 +244,21 @@ wrong spec at 20 sites.
 **Placed 2026-11-17**, from the spec loop's run 78: **b-90c8fa**. A spec id
 a writer takes is not reserved, so a batch's follow-up minted it twice.
 
-**Placed 2026-11-20**, from the spec loop's run 81: **b-c2f264**. The
-`witness` gate counts a wrong version killed only by an exception as caught.
-
 **Placed 2026-11-21**, from the spec loop's run 82: **b-216235**. A
 batch's spec review revises a spec over a mutant its clone cannot see.
 
 **Placed 2026-11-21**, with `SA-0421`: **b-394871**. Print-only emitters
 and tokenless session logs still print the cell's token.
 
-**Placed 2026-11-22**, from the spec loop's run 82: **b-65eb8f**. A record
-push has no time limit, so a stalled ssh push held a batch for hours.
-
 **Placed 2026-11-22**, from the spec loop's run 82: **b-53354f**. REBUT
 ends a task unjudged on one API error, with no retry.
+
+**Placed 2026-11-27**, from the spec loop's run 86: **b-bad3b0**, **b-63e07a**,
+**b-0127fb**, **b-e93bf0**, **b-b6b5c5** and **b-f4de7d**. A kept `ORPHANED`
+row never reaches `MERGED`. A policy merged mid-batch broke PACKAGE. A stack
+batch's exempt set misses the base's lower layers. A held lock counts as an
+abort. The pool walk reads a refused name as a held /24. The cell runtime
+wedges until a reboot.
 
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**36**~~, ~~**37**~~, ~~**38**~~, ~~**48**~~, ~~**52**~~, ~~**60**~~, ~~**72**~~, ~~**103**~~, ~~**104**~~, ~~**113**~~, ~~**135**~~, ~~**138**~~, ~~**142**~~, ~~**144**~~, ~~**146**~~, ~~**147**~~, ~~**148**~~, ~~**149**~~, ~~**152**~~, ~~**153**~~.
@@ -275,7 +267,7 @@ ends a task unjudged on one API error, with no retry.
 - ~~**b-b0cd68**~~, ~~**b-bff670**~~, ~~**b-c375d6**~~, ~~**b-e0cd57**~~, ~~**b-2e7c4d**~~, ~~**b-38d45f**~~, ~~**b-47659f**~~, ~~**b-66d1c3**~~, ~~**b-78ccc7**~~, ~~**b-00534f**~~, ~~**b-209696**~~, ~~**b-23a149**~~, ~~**b-60ff2e**~~, ~~**b-970f53**~~, ~~**b-c94a2f**~~, ~~**b-0a08bf**~~, ~~**b-2247dd**~~, ~~**b-4e1b6d**~~, ~~**b-708c8a**~~, ~~**b-8e30bd**~~.
 - ~~**b-a1d649**~~, ~~**b-e0e1cf**~~, ~~**b-5df2a7**~~, ~~**b-cf50dc**~~, ~~**b-52e670**~~, ~~**b-e9153f**~~, ~~**b-9efbe2**~~, ~~**b-f5ceaf**~~, ~~**b-cd1566**~~, ~~**b-bba47a**~~, ~~**b-d31930**~~, ~~**b-2da959**~~, ~~**b-f73cd0**~~, ~~**b-998bb7**~~, ~~**b-781ea4**~~, ~~**b-a68b24**~~, ~~**b-009d51**~~, ~~**b-1b05be**~~, ~~**b-b9365d**~~, ~~**b-8e12c1**~~.
 - ~~**b-549012**~~, ~~**b-719346**~~, ~~**b-e0044f**~~, ~~**b-e9dd4c**~~, ~~**b-3cf039**~~, ~~**b-7c118b**~~, ~~**b-c5da95**~~, ~~**b-31e3c8**~~, ~~**b-3df181**~~, ~~**b-879e72**~~, ~~**b-c7858c**~~, ~~**b-cbb6e7**~~, ~~**b-d1c277**~~, ~~**b-c12d39**~~, ~~**b-16c819**~~, ~~**b-96508a**~~, ~~**b-1b5747**~~, ~~**b-d9a027**~~, ~~**b-c7fd81**~~, ~~**b-0f5493**~~.
-- ~~**b-18fa39**~~.
+- ~~**b-18fa39**~~, ~~**b-27bacc**~~, ~~**b-c9a913**~~, ~~**b-c2f264**~~, ~~**b-65eb8f**~~, ~~**b-f7db70**~~.
 - Closed as wontfix: **b-8d5e55**, **b-593d50**.
 
 ### Tier 3 — real, not urgent
@@ -541,15 +533,20 @@ risk — not, as an earlier draft of this note said, that `.gitignore` in
 `integrity.gate_config` already routes the edit to a person. That is the
 *tracked* half only: a `.gitignore` naming itself reaches no diff at all.
 
-**What this ordering costs, recounted on 2026-11-24.** Tier 1 holds 7 open
-items, tier 2 holds 63 and tier 3 holds 145. So tier 3 holds 67% of the
+**What this ordering costs, recounted on 2026-11-27.** Tier 1 holds 7 open
+items, tier 2 holds 64 and tier 3 holds 148. So tier 3 holds 68% of the
 backlog. That is the deliberate consequence of ranking by the milestone rather
-than by what is nearest to hand. 24 of the 215 open items are outside a cell,
+than by what is nearest to hand. 27 of the 219 open items are outside a cell,
 since a cell cannot reach their files.
 
 **Placed 2026-11-04**, from the spec loop's run 53: **b-8c6696**, ~~**b-a19ffd**~~
 and **b-9bb8b7**. A spec missed the fixtures that pin the plan's sha. §5.3's
 `plan.json` lacks the estimate fields. Two resolvers copy one landedness rule.
+
+**Placed 2026-11-27**, from the spec loop's run 86: **b-6c3672**, **b-6b6127**
+and **b-69f30d**. The driver's raised-kill pattern is not the policy's.
+`check` prices a fixed generated file at the median overrun. A comment misses
+a reader of `STALE_PUSH_STATES`.
 
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**14**~~, ~~**19**~~, ~~**22**~~, ~~**23**~~, ~~**56**~~, ~~**62**~~, ~~**64**~~, ~~**65**~~, ~~**68**~~, ~~**86**~~, ~~**87**~~, ~~**91**~~, ~~**99**~~, ~~**105**~~, ~~**106**~~, ~~**107**~~, ~~**110**~~, ~~**111**~~, ~~**123**~~, ~~**124**~~.

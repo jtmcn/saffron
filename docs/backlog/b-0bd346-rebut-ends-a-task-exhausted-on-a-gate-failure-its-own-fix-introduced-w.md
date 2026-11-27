@@ -41,3 +41,8 @@ REBUT's own commit introduced does not end `EXHAUSTED` without that turn.
   turn to the form gates alone. On `SA-0360` REBUT fixed all seven blockers
   and added a call `ty` rejects. `types` and `tests` went red, and the task
   ended `EXHAUSTED` at $43.27 of $60. The delegate fixed it by hand on #1117.
+- 2026-11-27: recurred in the spec loop's run 86. REBUT on `SA-0431` left
+  `tests/test_session.py` unformatted. Both `format` and `tests` went red, since
+  `tests/test_saffron_gates.py` runs the format gate as a test case. So the red
+  sat outside the form gates, and no repair turn ran. The task ended `EXHAUSTED`
+  at $62.15 of $66, and review commit `d8d83e9a` on #1336 formatted it.

@@ -49,3 +49,6 @@ push on an unchanged branch.
   The test passed alone.
 - 2026-11-17: a seventh hit, in `test_end_review` during the spec loop's run 76.
   The test passed alone three times.
+- 2026-11-27: three more hits in `test_batch` during the spec loop's run 86,
+  each the same `unable to write file` push error. The delegate reports
+  that the test passed alone.

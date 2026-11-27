@@ -38,3 +38,11 @@ was forbidden to `SA-0264`.
   and then merged. Each ref's `task_package` fact reads `EXHAUSTED`, where
   `_outcome_facts` derives `READY_FOR_REVIEW` from the `pr_url`. So `migrate`
   refuses all three refs.
+- 2026-11-27: still open after #1333 (`SA-0441`), from the spec loop's run 86.
+  That fix keeps a kept `REBUTTAL_UNJUDGED` or `ORPHANED` row's own state.
+  `_outcome_facts` still derives `READY_FOR_REVIEW` for a `NOT_IMPLEMENTED` row
+  (`saffron/record/migrate.py:611-612`), and `SA-0441` names that row out of scope.
+- 2026-11-27: a third shape, from the same run. A merged row reads `MERGED`,
+  so its package fact derives `READY_FOR_REVIEW` whatever state adopt left.
+  `SA-0432`'s task merged from a kept `REBUTTAL_UNJUDGED` with `pushed_in_state`
+  `NULL`. A migrated copy folds back with `READY_FOR_REVIEW` there.
