@@ -237,15 +237,23 @@ def test_a_witness_naming_one_case_is_refused_and_a_bare_one_is_not(
         "tests/test_queued_specs.py::test_x[]",
         "tests/test_queued_specs.py::test_x[oops",
     ]
+
+    def _message(excinfo):
+        # pytest appends its own `assert not [...]` repr, which names every
+        # witness, so only the hand-written message is read.
+        return str(excinfo.value).split("\nassert ")[0]
+
     bare = "tests/test_queued_specs.py::test_x"
 
     for witness in bracketed:
         case = write([("c", witness, False)])
         # a bracketed witness is refused, and refused again on a second check
-        with pytest.raises(AssertionError, match=re.escape(witness)):
+        with pytest.raises(AssertionError) as excinfo:
             test_no_witness_names_one_case_of_a_parametrised_test(case)
-        with pytest.raises(AssertionError, match=re.escape(witness)):
+        assert witness in _message(excinfo)
+        with pytest.raises(AssertionError) as excinfo:
             test_no_witness_names_one_case_of_a_parametrised_test(case)
+        assert witness in _message(excinfo)
 
     # the same id, with no bracket, passes
     case = write([("c", bare, False)])
@@ -260,32 +268,34 @@ def test_a_witness_naming_one_case_is_refused_and_a_bare_one_is_not(
     case = write([("c", bracketed[0], False), ("d", bracketed[1], False)])
     with pytest.raises(AssertionError) as excinfo:
         test_no_witness_names_one_case_of_a_parametrised_test(case)
-    assert bracketed[0] in str(excinfo.value)
-    assert bracketed[1] in str(excinfo.value)
+    assert bracketed[0] in _message(excinfo)
+    assert bracketed[1] in _message(excinfo)
 
     # a preserves witness beside a refused one, in either order: only the
     # refused one is printed
     case = write([("c", bracketed[0], True), ("d", bracketed[1], False)])
     with pytest.raises(AssertionError) as excinfo:
         test_no_witness_names_one_case_of_a_parametrised_test(case)
-    assert bracketed[1] in str(excinfo.value)
-    assert bracketed[0] not in str(excinfo.value)
+    assert bracketed[1] in _message(excinfo)
+    assert bracketed[0] not in _message(excinfo)
 
     case = write([("c", bracketed[1], False), ("d", bracketed[0], True)])
     with pytest.raises(AssertionError) as excinfo:
         test_no_witness_names_one_case_of_a_parametrised_test(case)
-    assert bracketed[1] in str(excinfo.value)
-    assert bracketed[0] not in str(excinfo.value)
+    assert bracketed[1] in _message(excinfo)
+    assert bracketed[0] not in _message(excinfo)
 
     # a bracketed witness in the first criterion, ahead of a bare one
     case = write([("c", bracketed[2], False), ("d", bare, False)])
-    with pytest.raises(AssertionError, match=re.escape(bracketed[2])):
+    with pytest.raises(AssertionError) as excinfo:
         test_no_witness_names_one_case_of_a_parametrised_test(case)
+    assert bracketed[2] in _message(excinfo)
 
     # a bracketed witness in a later criterion, behind a bare first one
     case = write([("c", bare, False), ("d", bracketed[2], False)])
-    with pytest.raises(AssertionError, match=re.escape(bracketed[2])):
+    with pytest.raises(AssertionError) as excinfo:
         test_no_witness_names_one_case_of_a_parametrised_test(case)
+    assert bracketed[2] in _message(excinfo)
 
     # a spec in done/ whose witness carries a bracket passes: a retired
     # spec reaches no cell
