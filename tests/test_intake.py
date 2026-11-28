@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from saffron.intake import SpecError, discover_specs, load_spec, parse_spec
+from saffron.intake import Spec, SpecError, discover_specs, load_spec, parse_spec
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -1352,6 +1352,116 @@ def test_coverage_problems_docstring_says_it_cannot_know_a_set_is_complete():
     assert "complete" in doc
     assert "`NEGATION_WORDS` is a heuristic" in doc
     assert "rule" not in doc
+
+
+def _wrong_version_spec(notes: str, context: str, flags: tuple[bool, ...]) -> Spec:
+    """A spec of `len(flags)` criteria, `context` under `## Context` and
+    `notes` under `## Notes for the agent` (backlog item b-ef8543). Criterion
+    `i` declares one `wrong_versions` entry where `flags[i - 1]` is true."""
+    entries = []
+    for i, flagged in enumerate(flags, start=1):
+        entry = f"  - claim: criterion {i} claim\n    witness: t.py::test_c{i}\n"
+        if flagged:
+            entry += f"    wrong_versions:\n      - c{i} wrong build\n"
+        entries.append(entry)
+    text = (
+        "---\nid: TE-1\ntitle: t\ntype: feature\nacceptance:\n"
+        + "".join(entries)
+        + "---\n\n## Context\n"
+        + context
+        + "\n\n## Notes for the agent\n"
+        + notes
+        + "\n"
+    )
+    return parse_spec(text)
+
+
+def test_prose_wrong_version_lines_names_each_criterion_that_declares_none():
+    """`intake.prose_wrong_version_lines` (backlog item b-ef8543) reports one
+    line per criterion with no declared `wrong_versions`, naming the first
+    lead `WRONG_VERSION_LEAD` matches in the body. Only the second of three
+    criteria declares, so criteria 1 and 3 each get a line. Each line
+    quotes the lead with whitespace collapsed, in the body's own case."""
+    from saffron.intake import prose_wrong_version_lines
+
+    bodies = [
+        (
+            "Some context.",
+            "Each of these failed its witness. These fail them:",
+            "Each of these failed",
+        ),
+        ("Some context.", "These fail\nit, each measured:", "These fail it"),
+        ("Some context.", "These\tfail it, each measured:", "These fail it"),
+        ("Some context.", "Beyond those, these fail it too:", "these fail it"),
+        ("Some context.", "These builds fail it:", "These builds fail it"),
+        (
+            "Some context.",
+            "These sample builds fail it:",
+            "These sample builds fail it",
+        ),
+        ("Some context.", "These fail them nonetheless:", "These fail them"),
+        ("Some context.", "These\nfail it, noted below:", "These fail it"),
+        (
+            "Each of these failed its own guard, so watch closely.",
+            "Nothing follows here.",
+            "Each of these failed",
+        ),
+    ]
+    for context, notes, lead in bodies:
+        spec = _wrong_version_spec(notes, context, (False, True, False))
+        expected = [
+            f"TE-1 criterion 1: its notes say {lead!r} and it declares no wrong_versions",
+            f"TE-1 criterion 3: its notes say {lead!r} and it declares no wrong_versions",
+        ]
+        assert prose_wrong_version_lines(spec) == expected
+        assert prose_wrong_version_lines(spec) == expected
+
+
+def test_prose_wrong_version_lines_is_empty_without_a_lead_or_an_undeclared_criterion():
+    """`prose_wrong_version_lines` returns an empty list in three cases
+    (backlog item b-ef8543). The body holds no lead. Every criterion
+    already declares `wrong_versions`. The spec declares no `acceptance:`
+    at all. A fourth case, with a lead present, is checked against the
+    non-empty literal list it must return. Each case is checked twice
+    against the same literal list, ruling out a judge that remembers
+    what it already answered or miscounts a criterion's place."""
+    from saffron.intake import prose_wrong_version_lines
+
+    no_lead_bodies = [
+        "These pass it, and a fold fail it:",
+        "These three wrong builds fail it:",
+        "These fail its witness:",
+        "Synthese fail it:",
+    ]
+    for notes in no_lead_bodies:
+        spec = _wrong_version_spec(notes, "Some context.", (False, False, False))
+        assert prose_wrong_version_lines(spec) == []
+        assert prose_wrong_version_lines(spec) == []
+
+    declared = _wrong_version_spec(
+        "These fail it:", "Some context.", (True, True, True)
+    )
+    assert prose_wrong_version_lines(declared) == []
+    assert prose_wrong_version_lines(declared) == []
+
+    flagged = _wrong_version_spec(
+        "These fail it:", "Some context.", (False, True, False)
+    )
+    expected = [
+        "TE-1 criterion 1: its notes say 'These fail it' and it declares no wrong_versions",
+        "TE-1 criterion 3: its notes say 'These fail it' and it declares no wrong_versions",
+    ]
+    assert prose_wrong_version_lines(flagged) == expected
+    assert prose_wrong_version_lines(flagged) == expected
+
+    checklist = parse_spec(
+        "---\nid: TE-1\ntitle: t\ntype: feature\n---\n\n"
+        "## Acceptance criteria\n- [ ] A thing happens\n\n"
+        "## Notes for the agent\nThese fail it:\n"
+    )
+    assert checklist.acceptance_criteria
+    assert prose_wrong_version_lines(checklist) == []
+    assert prose_wrong_version_lines(checklist) == []
 
 
 def _done_hits(source: str) -> list[tuple[int, str]]:

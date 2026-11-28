@@ -71,6 +71,13 @@ _NEGATION_PATTERN = re.compile(
     r"\b(" + "|".join(NEGATION_WORDS) + r")\b", re.IGNORECASE
 )
 
+# Backlog item b-ef8543: the lead a spec's notes hold before a bare list of
+# wrong implementations, checked against each criterion's own declaration.
+WRONG_VERSION_LEAD = re.compile(
+    r"\bthese(?:\s+\S+){0,2}\s+fail\s+(?:it|them)\b|\beach of these failed\b",
+    re.IGNORECASE,
+)
+
 
 class SpecError(ValueError):
     """A spec that cannot be trusted to describe what it asks for, or a scan
@@ -736,4 +743,27 @@ def coverage_problems(spec: Spec) -> list[str]:
                     f"criterion {number}: its claim says {word!r} and it "
                     "declares no positive_case"
                 )
+    return lines
+
+
+def prose_wrong_version_lines(spec: Spec) -> list[str]:
+    """Report one line per criterion of `spec.acceptance` with no declared
+    `wrong_versions`, where the body holds a lead (backlog item b-ef8543).
+
+    Searches the whole body for the first match of `WRONG_VERSION_LEAD`. Its
+    text is quoted with whitespace collapsed to one space, in the case the
+    body writes it. No shape here is a load error, so this refuses nothing.
+    """
+    match = WRONG_VERSION_LEAD.search(spec.body)
+    if match is None:
+        return []
+    lead = " ".join(match.group(0).split())
+    lines: list[str] = []
+    for number, criterion in enumerate(spec.acceptance, start=1):
+        if criterion.wrong_versions:
+            continue
+        lines.append(
+            f"{spec.id} criterion {number}: its notes say {lead!r} and it "
+            "declares no wrong_versions"
+        )
     return lines
