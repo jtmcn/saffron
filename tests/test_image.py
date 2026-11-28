@@ -97,6 +97,27 @@ _FORGE_URLS = [
 ]
 
 
+def _isolated_git_env(tmp_path: Path) -> dict[str, str]:
+    """A git environment scoped to `tmp_path`: `GIT_*` and `*_PROXY` names
+    stripped, `HOME` pinned inside `tmp_path`, and every fresh path a call
+    opens from a different process allowed as a safe directory. Otherwise a
+    host whose git treats one as foreign meets `fatal: detected dubious
+    ownership` on the first call that opens it (measured under
+    `GIT_TEST_ASSUME_DIFFERENT_OWNER=1`, git 2.47.3)."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.upper().startswith("GIT_") and not k.upper().endswith("_PROXY")
+    }
+    env["HOME"] = str(tmp_path)
+    safe_directory_config = tmp_path / "safe-directory.gitconfig"
+    safe_directory_config.write_text("[safe]\n\tdirectory = *\n")
+    env["GIT_CONFIG_GLOBAL"] = str(safe_directory_config)
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
 def test_the_base_image_declares_a_git_that_reaches_no_forge(tmp_path):
     """The declared `GIT_ALLOW_PROTOCOL` makes git refuse every forge
     transport before it opens a connection (b-71f95f). A fetch, a push and
@@ -120,16 +141,8 @@ def test_the_base_image_declares_a_git_that_reaches_no_forge(tmp_path):
     declared = _dockerfile_env_pairs(dockerfile.read_text())
     assert "GIT_ALLOW_PROTOCOL" in declared
 
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.upper().startswith("GIT_") and not k.upper().endswith("_PROXY")
-    }
+    env = _isolated_git_env(tmp_path)
     env.update(declared)
-    env["HOME"] = str(tmp_path)
-    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
-    env["GIT_CONFIG_NOSYSTEM"] = "1"
-    env["GIT_TERMINAL_PROMPT"] = "0"
 
     work = tmp_path / "work"
     subprocess.run(["git", "init", "-q", str(work)], env=env, check=True)
@@ -199,6 +212,66 @@ def test_the_base_image_declares_a_git_that_reaches_no_forge(tmp_path):
         proxy.shutdown()
         thread.join(timeout=5)
         proxy.server_close()
+
+    bare = tmp_path / "bare.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], env=env, check=True)
+
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "init", "-q", str(seed)], env=env, check=True)
+    (seed / "f").write_text("x")
+    subprocess.run(["git", "-C", str(seed), "add", "f"], env=env, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(seed),
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=T",
+            "commit",
+            "-q",
+            "-m",
+            "seed",
+        ],
+        env=env,
+        check=True,
+    )
+    # A push to a bare path.
+    subprocess.run(
+        ["git", "-C", str(seed), "push", "-q", str(bare), "HEAD:main"],
+        env=env,
+        check=True,
+    )
+    # A fetch in the worktree seed's own shape: `remote add` then `fetch`
+    # from a bare path, never a URL.
+    fetch_dst = tmp_path / "fetch-dst"
+    subprocess.run(["git", "init", "-q", str(fetch_dst)], env=env, check=True)
+    subprocess.run(
+        ["git", "-C", str(fetch_dst), "remote", "add", "origin", str(bare)],
+        env=env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(fetch_dst), "fetch", "-q", "origin"],
+        env=env,
+        check=True,
+    )
+    # A clone from a `file://` URL.
+    clone_dst = tmp_path / "clone-dst"
+    subprocess.run(
+        ["git", "clone", "-q", f"file://{bare}", str(clone_dst)], env=env, check=True
+    )
+
+
+def test_the_local_transports_land_under_a_forced_dubious_ownership(tmp_path):
+    """`GIT_TEST_ASSUME_DIFFERENT_OWNER` is git's own switch for exercising
+    the dubious-ownership check with no second uid needed. Every fresh path
+    opened below by a different process needs the allowance
+    `_isolated_git_env` now writes. Without it, `check=True` raises
+    `CalledProcessError` on the fatal before any assertion runs."""
+    env = _isolated_git_env(tmp_path)
+    env["GIT_TEST_ASSUME_DIFFERENT_OWNER"] = "1"
 
     bare = tmp_path / "bare.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], env=env, check=True)
