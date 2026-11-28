@@ -26,7 +26,8 @@ def _dockerfile_env_pairs(text: str) -> dict[str, str]:
     pairs: dict[str, str] = {}
     for line in joined.splitlines():
         stripped = line.strip()
-        if not stripped.startswith("ENV "):
+        # Dockerfile instructions are case-insensitive.
+        if not re.match(r"(?i)ENV\s", stripped):
             continue
         for token in shlex.split(stripped[len("ENV ") :]):
             key, sep, value = token.partition("=")
@@ -109,6 +110,7 @@ def test_the_base_image_declares_a_git_that_reaches_no_forge(tmp_path):
     # Self-check the reader before trusting it on the real file below: one
     # standalone instruction, one continued instruction with a quoted value.
     assert _dockerfile_env_pairs("ENV FOO=bar\n") == {"FOO": "bar"}
+    assert _dockerfile_env_pairs("env FOO=bar\n") == {"FOO": "bar"}
     continued = 'ENV FOO=bar \\\n    BAZ="quoted value"\n'
     assert _dockerfile_env_pairs(continued) == {"FOO": "bar", "BAZ": "quoted value"}
 
@@ -136,21 +138,16 @@ def test_the_base_image_declares_a_git_that_reaches_no_forge(tmp_path):
     thread = threading.Thread(target=proxy.serve_forever, daemon=True)
     thread.start()
     ssh_log = tmp_path / "ssh.log"
-    recorder = tmp_path / "recorder.sh"
-    recorder.write_text(
-        f'#!/bin/sh\necho "$@" >> {shlex.quote(str(ssh_log))}\nexit 1\n'
-    )
-    recorder.chmod(0o755)
-    try:
-        proxy_url = f"http://127.0.0.1:{proxy.server_port}"
-        env["HTTPS_PROXY"] = proxy_url
-        env["https_proxy"] = proxy_url
-        env["HTTP_PROXY"] = proxy_url
-        env["http_proxy"] = proxy_url
-        env["GIT_SSH"] = str(recorder)
-        env["GIT_SSH_VARIANT"] = "simple"
-        env["GIT_PROXY_COMMAND"] = str(recorder)
+    recorders = {}
+    for tag in ("ssh", "proxy-command"):
+        recorders[tag] = tmp_path / f"{tag}-recorder.sh"
+        recorders[tag].write_text(
+            f'#!/bin/sh\necho "{tag} $@" >> {shlex.quote(str(ssh_log))}\nexit 1\n'
+        )
+        recorders[tag].chmod(0o755)
 
+    def ask_each_url_twice(env: dict[str, str]) -> list[tuple[str, str, str]]:
+        asked = []
         for url, transport in _FORGE_URLS:
             for _ in range(2):
                 done = subprocess.run(
@@ -161,10 +158,40 @@ def test_the_base_image_declares_a_git_that_reaches_no_forge(tmp_path):
                     text=True,
                 )
                 assert done.returncode != 0, (url, done.stdout, done.stderr)
-                assert f"transport '{transport}' not allowed" in done.stderr, (
-                    url,
-                    done.stderr,
-                )
+                asked.append((url, transport, done.stderr))
+        return asked
+
+    try:
+        proxy_url = f"http://127.0.0.1:{proxy.server_port}"
+        env["HTTPS_PROXY"] = proxy_url
+        env["https_proxy"] = proxy_url
+        env["HTTP_PROXY"] = proxy_url
+        env["http_proxy"] = proxy_url
+        env["GIT_SSH"] = str(recorders["ssh"])
+        env["GIT_SSH_VARIANT"] = "simple"
+        env["GIT_PROXY_COMMAND"] = str(recorders["proxy-command"])
+
+        # The positive case: with no declared pair each instrument sees each
+        # ask, so the empty record below comes from live instruments.
+        undeclared = {k: v for k, v in env.items() if k != "GIT_ALLOW_PROTOCOL"}
+        ask_each_url_twice(undeclared)
+        connects = [
+            r for r in proxy_requests if r.startswith("CONNECT forge.invalid:443 ")
+        ]
+        gets = [r for r in proxy_requests if r.startswith("GET http://forge.invalid/")]
+        assert (len(connects), len(gets), len(proxy_requests)) == (2, 2, 4), (
+            proxy_requests
+        )
+        recorded = ssh_log.read_text().splitlines()
+        assert (
+            sorted(line.split(" ", 1)[0] for line in recorded)
+            == ["proxy-command"] * 2 + ["ssh"] * 4
+        ), recorded
+        proxy_requests.clear()
+        ssh_log.unlink()
+
+        for url, transport, stderr in ask_each_url_twice(env):
+            assert f"transport '{transport}' not allowed" in stderr, (url, stderr)
 
         assert proxy_requests == []
         assert not ssh_log.exists()
