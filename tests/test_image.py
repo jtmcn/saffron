@@ -55,7 +55,7 @@ def test_base_image_has_git_and_the_agent_runtime():
 
 @pytest.mark.cell
 def test_the_base_image_s_git_refuses_https_before_opening_a_connection():
-    """A live cell, no wrapper: `run_ephemeral` keeps no capability, and
+    """A live container from the base image, no wrapper: `run_ephemeral` keeps no capability, and
     `/opt/saffron/unprivileged`'s `setpriv` then exits 127 (b-71f95f)."""
     done = runtime.run_ephemeral(
         image.BASE_TAG,
@@ -66,7 +66,7 @@ def test_the_base_image_s_git_refuses_https_before_opening_a_connection():
 
 
 def _recording_proxy() -> tuple[http.server.ThreadingHTTPServer, list[str]]:
-    """A listener standing in for the forge: it records every request line
+    """A listener standing in for the cell's proxy: it records every request line
     it is asked and refuses it, exactly where the real proxy's CONNECT
     denial would otherwise land (b-71f95f)."""
     requests: list[str] = []

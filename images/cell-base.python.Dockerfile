@@ -22,9 +22,7 @@ RUN set -eu; \
     command -v python >/dev/null || ln -s "$(command -v python3)" /usr/local/bin/python; \
     update-ca-certificates
 
-# b-71f95f: a cell's git must refuse a forge transport before it opens a
-# connection, so the proxy's allowlist is never the only thing standing
-# between a test's own URL and a real CONNECT.
+# b-71f95f: git refuses every forge transport, so no test's URL reaches the proxy.
 ENV GIT_ALLOW_PROTOCOL=file
 RUN set -eu; \
     out=$(git ls-remote https://forge.invalid/r.git 2>&1 || true); \
