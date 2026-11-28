@@ -332,7 +332,7 @@ def _layer_row(layers: Sequence[sqlite3.Row], task_id: int) -> sqlite3.Row | Non
 def _stack_layer_chain_branches(
     ledger: Ledger,
     task_id: int,
-    task_id_by_pushed_sha: Mapping[str, int],
+    task_id_by_record_key: Mapping[str, int],
     spec_id_by_task: Mapping[int, str],
 ) -> frozenset[str]:
     """Every branch recorded below `task_id`'s own layer, in its own order
@@ -343,8 +343,8 @@ def _stack_layer_chain_branches(
     no row there at all (missed). A missed task's own dependents stay
     refused around it (b-0bd8c9).
 
-    Crosses a batch boundary using the predecessor's own baked sha: there
-    is no public record-key lookup. Its branch is added either way."""
+    Crosses a batch boundary by the predecessor's record key, as the
+    same-batch step does, so a later push to it loses nothing."""
     branches: set[str] = set()
     current = task_id
     visited: set[int] = set()
@@ -365,10 +365,7 @@ def _stack_layer_chain_branches(
             branches.add(_branch(same_batch["spec_id"]))
             current = int(same_batch["task_id"])
             continue
-        predecessor_head = row["predecessor_head"]
-        next_task_id = (
-            task_id_by_pushed_sha.get(predecessor_head) if predecessor_head else None
-        )
+        next_task_id = task_id_by_record_key.get(predecessor_key)
         if next_task_id is None:
             break
         spec_id = spec_id_by_task.get(next_task_id)
@@ -383,7 +380,7 @@ def _stacked_ancestor_branches(
     edges: Mapping[str, Sequence[str]],
     ledger: Ledger,
     repo_id: int | None,
-    task_id_by_pushed_sha: Mapping[str, int],
+    task_id_by_record_key: Mapping[str, int],
     spec_id_by_task: Mapping[int, str],
     chain_cache: dict[str, frozenset[str]],
 ) -> frozenset[str]:
@@ -409,7 +406,7 @@ def _stacked_ancestor_branches(
             if waiting:
                 newest_task_id = int(waiting[-1]["task_id"])
                 chain_cache[dep] = _stack_layer_chain_branches(
-                    ledger, newest_task_id, task_id_by_pushed_sha, spec_id_by_task
+                    ledger, newest_task_id, task_id_by_record_key, spec_id_by_task
                 )
             else:
                 chain_cache[dep] = frozenset()
@@ -1055,7 +1052,7 @@ def open_pr_refusal(
     # overlap with any of their pull requests is what stacking is *for*.
     # `exempt_branches` is the caller's own answer to what is already in
     # this candidate's tree: `_stacked_ancestor_branches` for `_refuse`
-    # (b-910cef), a stack batch's layers for a follow-up (`SA-0162`).
+    # (b-910cef), a stack batch's layers for a follow-up or a revision (`SA-0162`).
     # Left un-exempted, this refusal shadows the dependency admission
     # entirely — a parent at `READY_FOR_REVIEW` has an open pull request by
     # definition, and almost every spec here touched the backlog file then
@@ -1547,9 +1544,9 @@ def build_queue(
     # `ORPHANED` resume's own `pr_url` refuses with no `repo_slug` at all.
     pr_url_by_task: dict[int, str] = {}
     pushed_sha_by_task: dict[int, str] = {}
-    # `task_id_by_pushed_sha` and `spec_id_by_task` resolve a layer's
+    # `task_id_by_record_key` and `spec_id_by_task` resolve a layer's
     # predecessor once it sits outside the batch (b-910cef).
-    task_id_by_pushed_sha: dict[str, int] = {}
+    task_id_by_record_key: dict[str, int] = {}
     spec_id_by_task: dict[int, str] = {}
     if repo_id is not None:
         for row in ledger.tasks_by_repo(repo_id):
@@ -1557,8 +1554,9 @@ def build_queue(
             pr_url_by_task[task_id] = row["pr_url"] or ""
             pushed_sha_by_task[task_id] = row["pushed_sha"] or ""
             spec_id_by_task[task_id] = row["spec_id"]
-            if row["pushed_sha"]:
-                task_id_by_pushed_sha[row["pushed_sha"]] = task_id
+            record_key = ledger.record_key(task_id)
+            if record_key:
+                task_id_by_record_key[record_key] = task_id
 
     candidates: list[Candidate] = []
     for discovered in specs:
@@ -1672,7 +1670,7 @@ def build_queue(
                 edges,
                 ledger,
                 repo_id,
-                task_id_by_pushed_sha,
+                task_id_by_record_key,
                 spec_id_by_task,
                 chain_cache,
             ),

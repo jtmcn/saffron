@@ -1820,6 +1820,15 @@ def test_a_stack_base_in_an_earlier_batch_does_not_refuse_a_child_of_the_stack(
             )
             assert "te50.md" not in refused
 
+    # A review commit moves the stack base's push. The walk keys on the task.
+    ledger.record_push(t2, "f" * 40)
+    gh_moved = _fake_gh([_overlapping(pr1, ["shared.py"])])
+    for kwargs in _BOTH_SCANS:
+        refused = _refused(
+            directory, repo_id, ledger, repo_slug="o/r", gh=gh_moved, **kwargs
+        )
+        assert "te50.md" not in refused
+
     # TE-3 sits above the stack base TE-2 in the earlier batch, so it is
     # never exempt.
     gh_above = _fake_gh([_overlapping(pr3, ["shared.py"])])
@@ -2073,7 +2082,7 @@ def test_an_open_stack_still_refuses_a_pull_request_off_its_childs_chain(
     )
     ledger.record_stack_layer(t64, position=4, predecessor_task_id=newest, generation=0)
 
-    # A newer ORPHANED task of the parent sits above both waiting ones.
+    # A newer `ORPHANED` task of the parent sits above both waiting ones.
     _task_at(ledger, repo_id, spec_id="TE-60", spec_sha="z" * 40, state="ORPHANED")
 
     # An unrelated batch, with its own unrelated layer.
@@ -2102,7 +2111,8 @@ def test_an_open_stack_still_refuses_a_pull_request_off_its_childs_chain(
     _write_spec(
         directory, "te63.md", id="TE-63", touches=["shared.py"], depends_on=["TE-60"]
     )
-    _write_spec(directory, "other.md", id="TE-OTHER", touches=["shared.py"])
+    # Sorts after te63.md, so the chains the scan read are already cached.
+    _write_spec(directory, "zz-other.md", id="TE-67", touches=["shared.py"])
 
     for name, pr in (
         ("te64 (above the parent)", pr64),
@@ -2127,13 +2137,17 @@ def test_an_open_stack_still_refuses_a_pull_request_off_its_childs_chain(
         )
         assert "te63.md" not in refused
 
-    # A spec with no depends_on still refuses on the bottom layer's PR.
+    # A spec with no `depends_on` still refuses on the bottom layer's PR.
     gh_bottom = _fake_gh([_overlapping(pr61, ["shared.py"])])
-    for kwargs in _BOTH_SCANS:
-        refused = _refused(
-            directory, repo_id, ledger, repo_slug="o/r", gh=gh_bottom, **kwargs
+    for stack in (False, True):
+        _candidates, refusals = build_queue(
+            directory, repo_id, ledger, repo_slug="o/r", gh=gh_bottom, stack=stack
         )
-        assert "other.md" in refused
+        by_name = {r.path.name: r for r in refusals}
+        assert "zz-other.md" in by_name
+        other = by_name["zz-other.md"]
+        assert other.kind == "open_pr_overlap"
+        assert pr61["url"] in other.reason
 
     # A child of a parent that missed in the same batch, in its own
     # directory, away from `TE-60`'s own second external dependency.
