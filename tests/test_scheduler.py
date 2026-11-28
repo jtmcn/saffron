@@ -1668,6 +1668,23 @@ def test_an_open_stacks_lower_layers_do_not_refuse_a_child_of_its_top(tmp_path, 
             assert "te10.md" not in refused
             assert "te11.md" not in refused
 
+    # The parent is edited, so its layer sits at an older `spec_sha`. Its own
+    # open pull request refuses it, and the child is still admitted.
+    _write_spec(directory, "te3.md", id="TE-3", touches=["te3.py", "te3b.py"])
+    gh_edited = _fake_gh(
+        [
+            _overlapping(pr1, ["shared.py"]),
+            _overlapping(pr2, ["shared.py"]),
+            _overlapping(pr3, ["te3.py"]),
+        ]
+    )
+    _candidates, refusals = build_queue(
+        directory, repo_id, ledger, repo_slug="o/r", gh=gh_edited, stack=True
+    )
+    kinds = {r.path.name: r.kind for r in refusals}
+    assert kinds.get("te3.md") == "open_pr_on_spec"
+    assert "te10.md" not in kinds
+
 
 def test_a_stack_base_in_an_earlier_batch_does_not_refuse_a_child_of_the_stack(
     tmp_path, ledger
