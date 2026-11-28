@@ -1803,9 +1803,13 @@ def test_package_writes_to_a_stream_only_inside_an_emit():
     from saffron import task as task_module
     from saffron.phases import package as package_module
 
+    # A print one function out from an `emit` is seen, so the scan is not blind.
+    snippet = ast.parse('def emit():\n    pass\ndef other():\n    print("x")\n')
+    assert _stream_writes(snippet, allow=frozenset({"emit"})) == [4]
+
     package_tree = ast.parse(Path(package_module.__file__).read_text())
-    # `emit` names both `package`'s and `reverify`'s own default sink, the
-    # same shielding the lambda rule gives a one-line default that also logs.
+    # `emit` names `package`'s logging default and `reverify`'s printing one.
+    # The name shields each, as the lambda rule shields a one-line default.
     assert (
         _stream_writes(
             package_tree,

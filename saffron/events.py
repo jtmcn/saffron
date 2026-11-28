@@ -14,8 +14,7 @@ kinds are sufficient: one row per call-site shape, citing the file and
 symbol it lives in (never a line number — DESIGN.md's own citation rule) and
 the kind `describe()` renders it from. `FINDINGS` names any shape that
 resists typing rather than forcing it into a `message: str`, the escape
-hatch this vocabulary exists to close. It holds none today, since
-`SA-0436` folded its one entry into `LineLabel`.
+hatch this vocabulary exists to close. It holds none today.
 
 Nothing here emits an `Event` yet; `SA-0030`/`SA-0031` migrate the 64 call
 sites to construct one and call `describe()` in place of the f-string they
