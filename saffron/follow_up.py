@@ -80,8 +80,8 @@ def _cut_depends_on_and_consumes(text: str) -> str:
 class Pooled:
     """One qualified group, or the slice of one, that became no follow-up.
 
-    `group` holds only the findings the reason names. The probe check
-    narrows a group before it pools one.
+    `group` holds only the findings the reason names. The probe check and
+    the ownership check each narrow a group before it pools one.
     """
 
     group: FollowUpGroup

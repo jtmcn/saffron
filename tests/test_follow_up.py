@@ -2792,7 +2792,7 @@ def test_a_finding_an_unretired_spec_names_and_touches_gets_no_writer_session(
 ):
     """`write_follow_ups` pulls an owned finding out of its group before
     the writer ever sees it. The rest of the group drafts exactly as
-    before (SA-NNNN, b-cc87b1)."""
+    before (SA-0440, b-cc87b1)."""
     from saffron import follow_up, intake, spec_review
 
     monkeypatch.setattr(spec_review, "SPEC_WRITER_SESSION_USD", 1.0)
@@ -2923,8 +2923,8 @@ def test_a_finding_an_unretired_spec_names_and_touches_gets_no_writer_session(
         ),
     )
 
-    # A third, synthetic layer above key_102, naming no spec file at all:
-    # its own id is still excluded by the stack filter alone.
+    # A third layer above key_102. Its file SA-0130-high.md touches src/b.py,
+    # so only the stack filter keeps it from owning the finding.
     run_130 = built.ledger.create_run(built.repo_id, built.shas["base"], built.batch_id)
     task_130 = built.ledger.create_task(run_130, "SA-0130", "0" * 64, "saffron/SA-0130")
     key_130 = built.ledger.record_key(task_130)
@@ -3060,7 +3060,12 @@ def test_a_finding_an_unretired_spec_names_and_touches_gets_no_writer_session(
     assert len(discover_calls) == 1
 
     assert len(write_calls) == 1
-    got_group, _prompt = write_calls[0]
+    got_group, prompt = write_calls[0]
+    # The writer reads the prompt, so no owned claim reaches it.
+    for f in kept_in_order:
+        assert f.claim in prompt
+    for f in (owned_bare, owned_backtick, owned_apostrophe):
+        assert f.claim not in prompt
     assert got_group.task_key == key_102
     assert got_group.file == "src/b.py"
     assert [q.finding.claim for q in got_group.findings] == [
@@ -3090,7 +3095,7 @@ def test_a_finding_an_unretired_spec_owns_is_pooled_alone_naming_that_spec(
 ):
     """Each finding an unretired spec owns pools alone, one `Pooled` per
     finding. Ownership is decided ahead of the sub-cap, so it never pools
-    under the sub-cap's own reason instead (SA-NNNN, b-cc87b1).
+    under the sub-cap's own reason instead (SA-0440, b-cc87b1).
     `finish.write_findings` then shows the same reason."""
     from saffron import finish, follow_up, spec_review
 
