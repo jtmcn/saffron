@@ -523,11 +523,22 @@ character mid-bundle and a stale CI comment. `driver.py check` blocked the
 size, and the operator overrode it. Finish 110's follow-up took `SA-0441`, so
 the spec moved to `SA-0444`. The spec declares 23 wrong versions.
 
-## The stopped writers for b-216235 and b-298b1c
+## SA-0445 (b-298b1c) and SA-0446 (b-216235)
 
-Writers started for both items and stopped with no committed spec. Three
-worktrees remain, named for `SA-0439`, `SA-0445` and `SA-0446`. None holds a
-commit or an untracked file. No record in the tree says why each writer stopped.
+The first writers for both items stopped before drafting, because each needed
+`saffron/cli.py` while `SA-0429` held it. Once `SA-0429` merged, two writers
+ran in parallel, and `SA-0446` stacked on `SA-0445`.
+
+- `SA-0445`: two reviews, no blocker. Round 1 found an absolute host path in a
+  record fact, an undriven rate-limited position, and an unnamed third-turn
+  route. Round 2 found the raised rejected window undriven. 26 wrong versions.
+  The writer found the item's premise partly stale: the review text was whole
+  in the event log. Merged as #1339. Its edit mutant could not be pushed from
+  `main`, because `saffron mutant` counts the fixed text at HEAD.
+- `SA-0446`: two reviews, no blocker. Round 1 found prompt sentences in Python
+  strings that dodged the prompt-is-a-file rule, the word "clone", two undriven
+  seed commits and an unasserted order. Round 2 found a `TypeError` from mixed
+  keys. 28 wrong versions. Merged as #1340.
 
 ## What run 86's chains add
 
