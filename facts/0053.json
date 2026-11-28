@@ -1,0 +1,1 @@
+{"at": "2026-11-28T22:48:27.179725+00:00", "batch_key": "111", "kind": "stack_layer", "payload": {"generation": 1, "position": 8, "predecessor_head": "0a9c701ce1bad04f2a3f48aad54522e4193cbde2", "predecessor_key": "f60f519091be09deea9c1ab40fb130b7", "spec_id": "SA-0447"}, "repo": "saffron", "task_key": "742f6cda74d730bca8aa146ddb23a16f"}
