@@ -1,0 +1,1 @@
+{"at": "2026-11-28T14:31:42.579116+00:00", "batch_key": "111", "kind": "spec_review", "payload": {"block": null, "block_sha256": null, "error": "the agent exited 1 (error_max_budget_usd/budget_exhausted): no output", "n": 1, "route": "error"}, "repo": "saffron", "task_key": "9e27796bc72efafcd7346b981e7d1cba"}
