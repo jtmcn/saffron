@@ -1,0 +1,1 @@
+{"at": "2026-11-28T14:31:42.414122+00:00", "batch_key": "111", "kind": "attempt_opened", "payload": {"n": 1, "phase": "SPEC_REVIEW"}, "repo": "saffron", "task_key": "9e27796bc72efafcd7346b981e7d1cba"}
