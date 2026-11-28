@@ -179,13 +179,13 @@ def run_regate(
     """Everything `saffron regate` does: decline, or judge the pull request's
     current head with the task's own gates and record the count.
 
-    No agent runs here, and `CLAUDE_CODE_OAUTH_TOKEN` is never read. A
-    decline prints `regate:` and its reason, then returns 1, the same as
-    a `revert-exempt.json` or pinned mutants commit this cannot read.
-    This holds the task's spec id lock from before the image build
-    through the return (`b-d9ed45`). A holder elsewhere gets the same
-    print and return, naming the raise's own text. Any other raise is
-    left to the caller, which exits 2."""
+    No agent runs here, and `CLAUDE_CODE_OAUTH_TOKEN` is never read. It
+    holds the spec id's lock from the image build to the return
+    (`b-d9ed45`). A decline prints `regate:` and its reason, then returns
+    1. A lock held elsewhere declines, as does an unreadable pinned mutants
+    commit (`b-c5da95`) or `revert-exempt.json`. A failed `gh`, a
+    `PreflightFailed`, any other `PackageError` or an `OSError` reading
+    that file is left to the caller, which exits 2."""
     url = package_phase.real_remote(repo)
     try:
         row = _task_and_run(ledger, task_id, repo, url)
@@ -247,8 +247,8 @@ def run_regate(
                 print(f"regate: {gate} {failure.code} {failure.file}")
             count = len(comparison.new_failures)
 
-            # A review commit on `head` can revive an already-killed or -raised wrong
-            # version. A survivor of that ask counts as one more new failure (`SA-0404`).
+            # A review commit on `head` can revive a wrong version already killed or
+            # raised. A survivor of that ask counts as one more new failure (`SA-0404`).
             diff = review_commit_diff(mirror, row["pushed_sha"], baseline_sha, head)
             own_pairs, own_unreadable = parent_versions.own_version_pairs(
                 spec=spec, out_dir=out_dir, diff=diff

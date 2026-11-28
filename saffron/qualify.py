@@ -193,7 +193,7 @@ def _qualify_range(
     a raised probe gives (`b-d9ed45`). `graded_head`, when set, marks a layer's in-cell
     concerns. A `qualified` finding there becomes `unverified` when its line sits in a
     hunk of the diff from `graded_head` to the critic's own tree. That tree is rebuilt
-    from `out_dir`'s SA-0375 record, or `head` stands in when the record cannot be used."""
+    from `out_dir`'s SA-0375 record, or `head` stands in when the record is unusable."""
     diff = _git(mirror, "diff", *DIFF_FLAGS, f"{base}..{head}", strip=False)
     findings = anchor(inputs, diff, read_head=partial(file_at, mirror, head))
     filed: dict[int, Severity] = {id(f): f.severity for f in findings}
@@ -251,8 +251,8 @@ def _qualify_range(
                     note=note,
                 )
         except (RuntimeError, cell_name_lock.LockHeld) as exc:
-            # A patch that did not apply, git failing, or a held lock (`b-d9ed45`) each reach here. A
-            # cell that never comes up reaches no caller: `probe_findings` reads it as `unproven`.
+            # A bad patch, git failing or a held lock (`b-d9ed45`). A cell that never
+            # comes up reaches no caller: `probe_findings` reads it as `unproven`.
             reasons = {}
             for f in probed:
                 assert f.probe is not None  # this loop built `probed` from it

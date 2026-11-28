@@ -13,20 +13,6 @@ from pathlib import Path
 import pytest
 
 
-class _SpyStop(KeyboardInterrupt):
-    """Raised by a `runtime._call` spy below, never a bare
-    `KeyboardInterrupt`: a bare one would stop the whole pytest session
-    rather than failing one test (`tests/test_cell_name_lock.py`)."""
-
-
-def _call_spy(calls: list[list[str]]):
-    def _spy(argv, timeout_s=120):
-        calls.append(list(argv))
-        raise _SpyStop("stopped before any real runtime call")
-
-    return _spy
-
-
 def _assert_locked(lock_root: Path, spec_id: str, *, names: str) -> str:
     """Asserts a second open of `spec_id`'s own lock file, from this
     process, is refused right now, and that the holder's text names
@@ -50,7 +36,9 @@ def test_regate_declines_a_spec_id_another_process_holds_before_any_runtime_call
     from saffron import cell_name_lock, regate
     from saffron import task as task_module
     from saffron.cell import runtime
+    from saffron.phases import package as package_phase
     from saffron.repos import image as repo_image
+    from tests.test_cell_name_lock import _SpyStop
     from tests.test_regate import (
         _build_fixture,
         _fake_reverify,
@@ -83,8 +71,6 @@ def test_regate_declines_a_spec_id_another_process_holds_before_any_runtime_call
         )
         return case_dir, fixture, home, mirror_path, pr_url, ledger, task_id
 
-    package_phase_module = __import__("saffron.phases.package", fromlist=["x"])
-
     # 1. Held as `SA-0005`, then as `sa-0005`: declined before any of the
     # image build, the probe or `reverify` is reached.
     for n, holder_id in enumerate(("SA-0005", "sa-0005")):
@@ -101,12 +87,10 @@ def test_regate_declines_a_spec_id_another_process_holds_before_any_runtime_call
             order: list = []
             _install_probe_fakes(case_mp, order)
             reverify_calls: list = []
-            case_mp.setattr(
-                package_phase_module, "reverify", _fake_reverify(reverify_calls)
-            )
+            case_mp.setattr(package_phase, "reverify", _fake_reverify(reverify_calls))
 
-            held_pid = cell_name_lock.lock(lock_root, holder_id, "the holder")
-            held_pid.__enter__()
+            held = cell_name_lock.lock(lock_root, holder_id, "the holder")
+            held.__enter__()
             capsys.readouterr()
             try:
                 result = regate.run_regate(
@@ -118,7 +102,7 @@ def test_regate_declines_a_spec_id_another_process_holds_before_any_runtime_call
                     gh=_gh_pr_view(pr_url, "OPEN", "main", []),
                 )
             finally:
-                held_pid.__exit__(None, None, None)
+                held.__exit__(None, None, None)
         printed = capsys.readouterr().out
         assert result == 1
         assert build_calls == []
@@ -148,12 +132,11 @@ def test_regate_declines_a_spec_id_another_process_holds_before_any_runtime_call
 
             def _spy(argv, timeout_s=120):
                 argvs.append(list(argv))
-                with (
-                    pytest.raises(cell_name_lock.LockHeld) as info,
-                    cell_name_lock.lock(lock_root, "SA-0005", "a contender"),
-                ):
-                    pass
-                texts.append(str(info.value))
+                texts.append(
+                    _assert_locked(
+                        lock_root, "SA-0005", names=f"saffron regate {task_id}"
+                    )
+                )
                 raise _SpyStop("stopped before any real runtime call")
 
             case_mp.setattr(runtime, "_call", _spy)
@@ -200,7 +183,7 @@ def test_regate_declines_a_spec_id_another_process_holds_before_any_runtime_call
             _assert_locked(lock_root, "SA-0005", names=f"saffron regate {task_id}")
             return fake_reverify(**kwargs)
 
-        case_mp.setattr(package_phase_module, "reverify", _wrapped_reverify)
+        case_mp.setattr(package_phase, "reverify", _wrapped_reverify)
         orig_record_regate = ledger.record_regate
         record_calls: list = []
 
@@ -281,12 +264,7 @@ def test_qualification_probes_nothing_for_a_held_spec_id_and_says_why(
     texts: list[str] = []
 
     def _wrapped(targets, **kw):
-        with (
-            pytest.raises(cell_name_lock.LockHeld) as info,
-            cell_name_lock.lock(lock_root, "TE-2", "a contender"),
-        ):
-            pass
-        texts.append(str(info.value))
+        texts.append(_assert_locked(lock_root, "TE-2", names="qualification"))
         return original_probe(targets, **kw)
 
     monkeypatch.setattr(session, "probe_findings", _wrapped)
@@ -299,6 +277,8 @@ def test_qualification_probes_nothing_for_a_held_spec_id_and_says_why(
         held.__exit__(None, None, None)
     assert len(built.calls) == 1
     assert texts and "qualification" in texts[0]
+    with cell_name_lock.lock(lock_root, "TE-2", "after"):
+        pass
 
 
 def test_a_layer_cell_beside_a_held_spec_id_raises_before_any_runtime_call(
@@ -307,6 +287,7 @@ def test_a_layer_cell_beside_a_held_spec_id_raises_before_any_runtime_call(
     from saffron import cell_name_lock, end_review
     from saffron import task as task_module
     from saffron.cell import runtime, session
+    from tests.test_cell_name_lock import _call_spy, _raised, _SpyStop
 
     lock_root = tmp_path / "locks"
     monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", lock_root)
@@ -327,23 +308,20 @@ def test_a_layer_cell_beside_a_held_spec_id_raises_before_any_runtime_call(
     calls: list[list[str]] = []
     monkeypatch.setattr(runtime, "_call", _call_spy(calls))
 
+    def _open_layer_cell():
+        with end_review.layer_cell(
+            fields, repo=repo, mirror=mirror, gates_dir=gates_dir, thread_env={}
+        ):
+            pass
+
     # 1. Held as `SY-1`, then as `sy-1`: raised before any runtime call.
     for holder_id in ("SY-1", "sy-1"):
         held = cell_name_lock.lock(lock_root, holder_id, "the holder")
         held.__enter__()
         try:
-            with (
-                pytest.raises(cell_name_lock.LockHeld) as info,
-                end_review.layer_cell(
-                    fields,
-                    repo=repo,
-                    mirror=mirror,
-                    gates_dir=gates_dir,
-                    thread_env={},
-                ),
-            ):
-                pass
-            reason = str(info.value)
+            exc = _raised(_open_layer_cell)
+            assert isinstance(exc, cell_name_lock.LockHeld), repr(exc)
+            reason = str(exc)
             assert re.search(rf"\b{os.getpid()}\b", reason)
             assert "the holder" in reason
         finally:
@@ -359,22 +337,16 @@ def test_a_layer_cell_beside_a_held_spec_id_raises_before_any_runtime_call(
 
         def _spy(argv, timeout_s=120):
             calls.append(list(argv))
-            with (
-                pytest.raises(cell_name_lock.LockHeld) as info,
-                cell_name_lock.lock(lock_root, "SY-1", "a contender"),
-            ):
-                pass
-            texts.append(str(info.value))
+            texts.append(
+                _assert_locked(
+                    lock_root, "SY-1", names="a layer cell (end_review.layer_cell)"
+                )
+            )
             raise _SpyStop("stopped before any real runtime call")
 
         monkeypatch.setattr(runtime, "_call", _spy)
-        with (
-            pytest.raises(_SpyStop),
-            end_review.layer_cell(
-                fields, repo=repo, mirror=mirror, gates_dir=gates_dir, thread_env={}
-            ),
-        ):
-            pass
+        with pytest.raises(_SpyStop):
+            _open_layer_cell()
         assert calls[0][-3:] == ["rm", "-f", "saffron-endreview-SY-1"]
         assert texts and "a layer cell (end_review.layer_cell)" in texts[0]
     finally:
@@ -420,6 +392,7 @@ def test_package_refuses_a_spec_id_another_process_holds_before_its_probe_networ
     from saffron.phases import package as package_phase
     from saffron.record.memory import MemoryRecord
     from saffron.repos import image as repo_image
+    from tests.test_cell_name_lock import _call_spy, _SpyStop
 
     lock_root = tmp_path / "locks"
     monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", lock_root)
@@ -443,9 +416,7 @@ def test_package_refuses_a_spec_id_another_process_holds_before_its_probe_networ
 
     def _common(monkeypatch, out_dir: Path) -> Ledger:
         ledger = Ledger(out_dir.parent / "ledger.db", record=MemoryRecord())
-        # `object.__setattr__`, not a plain assignment `ty` would refuse to
-        # re-type: still an instance attribute, read the same way at call time.
-        object.__setattr__(ledger, "task_mutants_commit", _no_mutants)
+        monkeypatch.setattr(ledger, "task_mutants_commit", _no_mutants)
         monkeypatch.setattr(task_module, "ready_task", lambda *a, **k: _ready(out_dir))
         monkeypatch.setattr(
             preflight,
@@ -485,9 +456,11 @@ def test_package_refuses_a_spec_id_another_process_holds_before_its_probe_networ
                 mirror_path=case_dir / "mirror",
                 token=None,
             )
+        except BaseException as caught:
+            result = caught
         finally:
             held.__exit__(None, None, None)
-        assert isinstance(result, task_module.Refused)
+        assert isinstance(result, task_module.Refused), repr(result)
         assert re.search(rf"\b{this_pid}\b", result.reason)
         assert "the holder" in result.reason
         assert build_calls == [case_dir / "repo"]
@@ -509,12 +482,7 @@ def test_package_refuses_a_spec_id_another_process_holds_before_its_probe_networ
 
         def _spy(argv, timeout_s=120):
             argvs.append(list(argv))
-            with (
-                pytest.raises(cell_name_lock.LockHeld) as info,
-                cell_name_lock.lock(lock_root, "SY-1", "a contender"),
-            ):
-                pass
-            texts.append(str(info.value))
+            texts.append(_assert_locked(lock_root, "SY-1", names=str(out_dir)))
             raise _SpyStop("stopped before any real runtime call")
 
         monkeypatch.setattr(runtime, "_call", _spy)
