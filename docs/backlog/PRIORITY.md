@@ -518,9 +518,9 @@ risk — not, as an earlier draft of this note said, that `.gitignore` in
 *tracked* half only: a `.gitignore` naming itself reaches no diff at all.
 
 **What this ordering costs, recounted on 2026-11-28.** Tier 1 holds 7 open
-items, tier 2 holds 58 and tier 3 holds 156. So tier 3 holds 71% of the
+items, tier 2 holds 58 and tier 3 holds 155. So tier 3 holds 70% of the
 backlog. That is the deliberate consequence of ranking by the milestone rather
-than by what is nearest to hand. 27 of the 221 open items are outside a cell,
+than by what is nearest to hand. 27 of the 220 open items are outside a cell,
 since a cell cannot reach their files.
 
 **Placed 2026-11-04**, from the spec loop's run 53: **b-8c6696**, ~~**b-a19ffd**~~
@@ -533,7 +533,7 @@ and **b-69f30d**. The driver's raised-kill pattern is not the policy's.
 a reader of `STALE_PUSH_STATES`.
 
 **Placed 2026-11-28**, from the spec loop's run 87: **b-03a5c6**, **b-296f38**,
-**b-5a7610**, **b-9fef65**, **b-5085c4**, **b-b6f5ad**, **b-28a499** and
+**b-5a7610**, **b-9fef65**, **b-5085c4**, ~~**b-b6f5ad**~~, **b-28a499** and
 **b-108438**.
 `saffron mutant` counts a find at HEAD. The follow-up writer cites
 `/dev/null`. ADR 7 names a stack's layers as uncovered. Two scheduler tests

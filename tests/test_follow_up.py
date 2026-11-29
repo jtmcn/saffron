@@ -3299,3 +3299,80 @@ def test_a_finding_an_unretired_spec_owns_is_pooled_alone_naming_that_spec(
     assert by_claim[owned_second.claim]["reason"] == pooled_c.reason
     assert by_claim[unowned.claim]["outcome"] == "pooled"
     assert by_claim[unowned.claim]["reason"] == subcap_pooled.reason
+
+
+def test_a_group_after_an_all_owned_group_still_reaches_the_writer(
+    tmp_path, monkeypatch
+):
+    """An all-owned group is skipped and the loop goes on, so the unowned
+    group after it still drafts (b-b6f5ad)."""
+    from saffron import follow_up, spec_review
+
+    monkeypatch.setattr(spec_review, "SPEC_WRITER_SESSION_USD", 1.0)
+
+    built = _build(tmp_path)
+    stack = _stack(built)
+    key_102 = built.ledger.record_key(built.task_102)
+
+    _write(
+        built.specs_dir,
+        "SA-0170-owner.md",
+        _spec_text(
+            {
+                "id": "SA-0170",
+                "title": "Owner",
+                "type": "feature",
+                "touches": ["src/b.py"],
+            }
+        ),
+    )
+
+    owned = _finding("spec", "concern", "src/b.py", 2, "SA-0170 already covers this")
+    later = _finding("spec", "concern", "src/b.py", 3, "claim-after-owned")
+    owned_group = FollowUpGroup(
+        task_key=key_102, file="src/b.py", findings=(_q(key_102, owned),)
+    )
+    later_group = FollowUpGroup(
+        task_key=key_102, file="src/b.py", findings=(_q(key_102, later),)
+    )
+
+    write_calls: list = []
+
+    def write(group, prompt):
+        write_calls.append((group, prompt))
+        match = re.search(r"^id: (\S+)$", prompt, re.MULTILINE)
+        assert match is not None
+        text = _candidate(match.group(1), claims=("claim-after-owned-draft",))
+        return spec_review.SpecWriterSession(
+            text=text,
+            cost_usd=0.25,
+            error=None,
+            resets_at=None,
+            session_id="s-later",
+            num_turns=1,
+            spec_sha=hash_artifact(text),
+        )
+
+    mint_calls: list = []
+    pooled: list = []
+    candidates = follow_up.write_follow_ups(
+        built.ledger,
+        stack,
+        batch_key=str(built.batch_id),
+        qualify=_qualify_stub([], [owned_group, later_group], []),
+        write=write,
+        judge=_green_judge,
+        mint=_mint_stub(built.ledger, built.repo_id, built.shas["base"], mint_calls),
+        mirror=built.mirror,
+        specs_dir=built.specs_dir,
+        repo_id=built.repo_id,
+        test_paths=["tests/**"],
+        cap_usd=1.2,
+        emit=lambda line: None,
+        pooled=pooled,
+    )
+
+    assert len(write_calls) == 1
+    assert write_calls[0][0].findings[0].finding.claim == later.claim
+    assert len(candidates) == 1
+    assert [p.group.findings[0].finding.claim for p in pooled] == [owned.claim]
