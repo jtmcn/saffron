@@ -499,8 +499,8 @@ def test_a_spec_review_session_returns_a_rejected_window_as_a_reset_time():
 
     assert SPEC_REVIEW_MAX_TURNS == 150
     assert SPEC_REVIEW_BUDGET_USD == 6.0
-    assert SPEC_REVIEW_EXTRACT_BUDGET_USD == 1.0
-    assert SPEC_REVIEW_SESSION_USD == 8.0
+    assert SPEC_REVIEW_EXTRACT_BUDGET_USD == 1.5
+    assert SPEC_REVIEW_SESSION_USD == 9.0
     assert SPEC_REVIEW_TIMEOUT_S == 1800.0
     assert UNREADABLE_RESET == 1
     assert sorted(SPEC_SESSION_TOOLS) == ["Bash", "Glob", "Grep", "Read"]
@@ -628,6 +628,51 @@ def test_a_spec_review_session_returns_a_rejected_window_as_a_reset_time():
     with pytest.raises(RuntimeError):
         _run(double)
     assert len(double.calls) == 1
+
+
+def test_a_spec_review_extraction_turn_is_capped_at_a_dollar_fifty():
+    """`SPEC_REVIEW_EXTRACT_BUDGET_USD` is 1.5, up from 1.0, and
+    `SPEC_REVIEW_SESSION_USD` is still the review budget plus twice that
+    cap, so 9.0 (b-298b1c). Every extraction turn a spec review sends
+    carries `max_budget_usd` 1.5. The review turn keeps its own 6.0.
+    Checked against the literals, never the constants themselves, across
+    the first extraction turn, the refused-value re-ask and the
+    raised-turn re-ask."""
+    from saffron.spec_review import SPEC_REVIEW_EXTRACT_PROMPT, SPEC_REVIEW_SESSION_USD
+
+    assert SPEC_REVIEW_SESSION_USD == 9.0
+
+    def _options_at(double, i):
+        return double.calls[i][1]["options"]
+
+    # First extraction turn, then a refused value re-asked clean.
+    double = _Agent([_first(), _second(structured_output=S), _second()])
+    result = _run(double)
+    assert len(double.calls) == 3
+    assert _options_at(double, 0)["max_budget_usd"] == 6.0
+    assert _options_at(double, 1)["max_budget_usd"] == 1.5
+    assert _options_at(double, 2)["max_budget_usd"] == 1.5
+    assert double.calls[1][1]["prompt"] == SPEC_REVIEW_EXTRACT_PROMPT
+    assert result.error is None
+    assert result.cost_usd == 1.0
+
+    # First extraction turn raises, re-asked clean.
+    double = _Agent(
+        [
+            _first(),
+            implement.AgentFailed(
+                "cut", _attempt(cost=0.25, session_id="s-2", num_turns=2)
+            ),
+            _second(),
+        ]
+    )
+    result = _run(double)
+    assert len(double.calls) == 3
+    assert _options_at(double, 0)["max_budget_usd"] == 6.0
+    assert _options_at(double, 1)["max_budget_usd"] == 1.5
+    assert _options_at(double, 2)["max_budget_usd"] == 1.5
+    assert result.error is None
+    assert result.cost_usd == 1.0
 
 
 def test_a_spec_review_returns_its_tags_from_a_separate_extraction_turn():
@@ -765,65 +810,95 @@ def test_a_spec_review_returns_its_tags_from_a_separate_extraction_turn():
         text="", cost_usd=0.75, error=None, resets_at=1, session_id="s-2", num_turns=9
     )
 
-    # Second raises AgentFailed("cut") with an attempt.
+    def _assert_third_call_after_raise(double, *, resume, last_cost_usd, message):
+        args, kwargs = double.calls[2]
+        assert args == (_CONTAINER,)
+        assert kwargs == {
+            "prompt": f"{message}\n\n{SPEC_REVIEW_EXTRACT_PROMPT}",
+            "options": _extract_options(),
+            "resume": resume,
+            "last_cost_usd": last_cost_usd,
+        }
+
+    # Second raises AgentFailed("cut") with an attempt, third returns clean.
     double = _Agent(
         [
             _first(),
             implement.AgentFailed(
                 "cut", _attempt(cost=0.25, session_id="s-2", num_turns=2)
             ),
+            _second(),
         ]
     )
     result = _run(double)
-    assert len(double.calls) == 2
+    assert len(double.calls) == 3
+    _assert_third_call_after_raise(
+        double, resume="s-2", last_cost_usd=0.5, message="cut"
+    )
     assert result == SpecReviewSession(
-        text="",
+        text=F,
+        cost_usd=1.0,
+        error=None,
+        resets_at=None,
+        session_id="s-2",
+        num_turns=11,
+    )
+
+    # Second raises AgentFailed("gone") with no attempt, third returns clean.
+    double = _Agent([_first(), implement.AgentFailed("gone"), _second()])
+    result = _run(double)
+    assert len(double.calls) == 3
+    _assert_third_call_after_raise(
+        double, resume="s-1", last_cost_usd=0.5, message="gone"
+    )
+    assert result == SpecReviewSession(
+        text=F,
         cost_usd=0.75,
-        error="cut",
+        error=None,
         resets_at=None,
         session_id="s-2",
         num_turns=9,
     )
 
-    # Second raises AgentFailed("gone") with no attempt.
-    double = _Agent([_first(), implement.AgentFailed("gone")])
+    # Second is the killed turn, third returns clean.
+    double = _Agent([_first(), _KILLED, _second()])
     result = _run(double)
-    assert len(double.calls) == 2
-    assert result == SpecReviewSession(
-        text="",
-        cost_usd=0.5,
-        error="gone",
-        resets_at=None,
-        session_id="s-1",
-        num_turns=7,
-    )
-
-    # Second is the killed turn.
-    double = _Agent([_first(), _KILLED])
-    result = _run(double)
-    assert len(double.calls) == 2
+    assert len(double.calls) == 3
     _assert_second_call(double)
+    _assert_third_call_after_raise(
+        double,
+        resume="s-1",
+        last_cost_usd=0.5,
+        message="the agent produced no result event",
+    )
     assert result == SpecReviewSession(
-        text="",
-        cost_usd=1.0,
-        error="the agent produced no result event",
+        text=F,
+        cost_usd=1.25,
+        error=None,
         resets_at=None,
-        session_id="s-1",
-        num_turns=7,
+        session_id="s-2",
+        num_turns=9,
     )
 
-    # First at cost 4.0, second the killed turn: `last_cost_usd` caps at 1.0.
-    double = _Agent([_first(cost=4.0), _KILLED])
+    # First at cost 4.0, second the killed turn: `last_cost_usd` caps at
+    # 1.5, then a third turn returns clean.
+    double = _Agent([_first(cost=4.0), _KILLED, _second()])
     result = _run(double)
-    assert len(double.calls) == 2
-    _assert_second_call(double, last_cost_usd=1.0)
+    assert len(double.calls) == 3
+    _assert_second_call(double, last_cost_usd=1.5)
+    _assert_third_call_after_raise(
+        double,
+        resume="s-1",
+        last_cost_usd=1.5,
+        message="the agent produced no result event",
+    )
     assert result == SpecReviewSession(
-        text="",
-        cost_usd=5.0,
-        error="the agent produced no result event",
+        text=F,
+        cost_usd=5.75,
+        error=None,
         resets_at=None,
-        session_id="s-1",
-        num_turns=7,
+        session_id="s-2",
+        num_turns=9,
     )
 
     # Second raises an exception the module does not know about.
@@ -856,6 +931,385 @@ def test_a_spec_review_returns_its_tags_from_a_separate_extraction_turn():
     fixes_schema = json.dumps(finding_schema["properties"]["fixes"])
     assert "enum" not in fixes_schema
     assert "const" not in fixes_schema
+
+
+def test_a_spec_review_re_asks_once_when_its_extraction_turn_raises():
+    """A raised, non-rate-limited first extraction turn gets the one
+    re-ask a refused value already gets. It resumes the latest session
+    id with the raise's message, a blank line and the extraction
+    prompt, floored at the first turn's own floor. A clean re-ask
+    returns its findings, cost and turns summed, the raised turn's
+    model named. A re-ask that raises or is refused returns an error.
+    A rejected window on the re-ask, raised or returned, returns its
+    reset. No failure earns a third turn. A rate-limited raise, or a
+    rejected window, on the first turn still returns the reset with
+    no re-ask."""
+    from dataclasses import replace
+    from typing import NamedTuple
+
+    from saffron.spec_review import SPEC_REVIEW_EXTRACT_PROMPT, SpecReviewSession
+
+    def _named(attempt, model):
+        return replace(attempt, model=model)
+
+    def _check_reask_call(double, *, resume, last_cost_usd, message):
+        args, kwargs = double.calls[2]
+        assert args == (_CONTAINER,)
+        assert kwargs == {
+            "prompt": f"{message}\n\n{SPEC_REVIEW_EXTRACT_PROMPT}",
+            "options": _extract_options(),
+            "resume": resume,
+            "last_cost_usd": last_cost_usd,
+        }
+
+    class _Shape(NamedTuple):
+        message: str
+        sid_after: str
+        cost_after: float
+        turns_after: int
+        model_after: str | None
+
+    # The three shapes a raised, non-rate-limited first extraction turn
+    # can take, and the state `_measure` leaves after each.
+    shapes = [
+        (
+            lambda: implement.AgentFailed(
+                "cut",
+                _named(_attempt(cost=0.25, session_id="s-2", num_turns=2), "m-2"),
+            ),
+            _Shape(
+                message="cut",
+                sid_after="s-2",
+                cost_after=0.75,
+                turns_after=9,
+                model_after="m-2",
+            ),
+        ),
+        (
+            lambda: implement.AgentFailed("gone"),
+            _Shape(
+                message="gone",
+                sid_after="s-1",
+                cost_after=0.5,
+                turns_after=7,
+                model_after=None,
+            ),
+        ),
+        (
+            lambda: _KILLED,
+            _Shape(
+                message="the agent produced no result event",
+                sid_after="s-1",
+                cost_after=1.0,
+                turns_after=7,
+                model_after=None,
+            ),
+        ),
+    ]
+
+    for raise_outcome, state in shapes:
+        message = state.message
+        sid_after = state.sid_after
+        cost_after = state.cost_after
+        turns_after = state.turns_after
+        model_after = state.model_after
+
+        # 1: a clean re-ask returns its findings, summed over all three turns.
+        double = _Agent([_first(), raise_outcome(), _second()])
+        result = _run(double)
+        assert len(double.calls) == 3
+        _check_reask_call(double, resume=sid_after, last_cost_usd=0.5, message=message)
+        assert result == SpecReviewSession(
+            text=F,
+            cost_usd=cost_after + 0.25,
+            error=None,
+            resets_at=None,
+            session_id="s-2",
+            num_turns=turns_after + 2,
+            model=model_after,
+        )
+
+        # 2: a re-ask that raises, not rate-limited, returns an error.
+        double = _Agent(
+            [
+                _first(),
+                raise_outcome(),
+                implement.AgentFailed(
+                    "also cut", _attempt(cost=0.1, session_id="s-3", num_turns=1)
+                ),
+            ]
+        )
+        result = _run(double)
+        assert len(double.calls) == 3
+        assert result == SpecReviewSession(
+            text="",
+            cost_usd=cost_after + 0.1,
+            error="also cut",
+            resets_at=None,
+            session_id="s-3",
+            num_turns=turns_after + 1,
+            model=model_after,
+        )
+
+        # 3: a re-ask that is refused returns an error, no fourth call.
+        double = _Agent([_first(), raise_outcome(), _second(structured_output=S)])
+        result = _run(double)
+        assert len(double.calls) == 3
+        assert result.text == ""
+        assert result.error is not None and result.error.startswith("not the schema: ")
+        assert result.cost_usd == cost_after + 0.25
+        assert result.resets_at is None
+        assert result.session_id == "s-2"
+        assert result.num_turns == turns_after + 2
+        assert result.model == model_after
+
+        # 4: a re-ask raised with a rejected window returns its reset.
+        double = _Agent(
+            [
+                _first(),
+                raise_outcome(),
+                implement.AgentFailed(
+                    "api_error",
+                    _attempt(
+                        status="rejected",
+                        resets_at="soon",
+                        cost=0.1,
+                        session_id="s-3",
+                        num_turns=1,
+                    ),
+                ),
+            ]
+        )
+        result = _run(double)
+        assert len(double.calls) == 3
+        assert result == SpecReviewSession(
+            text="",
+            cost_usd=cost_after + 0.1,
+            error=None,
+            resets_at=1,
+            session_id="s-3",
+            num_turns=turns_after + 1,
+            model=model_after,
+        )
+
+        # 5: a re-ask returned rejected, not raised, returns its reset.
+        double = _Agent(
+            [_first(), raise_outcome(), _second(status="rejected", resets_at=9)]
+        )
+        result = _run(double)
+        assert len(double.calls) == 3
+        assert result == SpecReviewSession(
+            text="",
+            cost_usd=cost_after + 0.25,
+            error=None,
+            resets_at=9,
+            session_id="s-2",
+            num_turns=turns_after + 2,
+            model=model_after,
+        )
+
+    # A rate-limited raise on the first extraction turn still returns the
+    # reset with no re-ask.
+    double = _Agent(
+        [
+            _first(),
+            implement.AgentFailed(
+                "api_error",
+                _attempt(
+                    status="rejected",
+                    resets_at="soon",
+                    cost=0.25,
+                    session_id="s-2",
+                    num_turns=2,
+                ),
+            ),
+        ]
+    )
+    result = _run(double)
+    assert len(double.calls) == 2
+    assert result == SpecReviewSession(
+        text="", cost_usd=0.75, error=None, resets_at=1, session_id="s-2", num_turns=9
+    )
+
+    # A rejected window returned, not raised, on the first extraction turn
+    # still returns the reset with no re-ask.
+    double = _Agent([_first(), _second(status="rejected", resets_at=9)])
+    result = _run(double)
+    assert len(double.calls) == 2
+    assert result == SpecReviewSession(
+        text="", cost_usd=0.75, error=None, resets_at=9, session_id="s-2", num_turns=9
+    )
+
+    # A review turn of $4.00 shows the re-ask's floor capped at 1.5.
+    double = _Agent([_first(cost=4.0), implement.AgentFailed("gone"), _second()])
+    result = _run(double)
+    assert len(double.calls) == 3
+    _check_reask_call(double, resume="s-1", last_cost_usd=1.5, message="gone")
+    assert result == SpecReviewSession(
+        text=F,
+        cost_usd=4.25,
+        error=None,
+        resets_at=None,
+        session_id="s-2",
+        num_turns=9,
+    )
+
+
+def test_a_spec_review_whose_extraction_fails_keeps_its_review_text(tmp_path):
+    """`run_spec_review`'s `keep_dir` keeps the review turn's text,
+    redacted with no token, as `review-<sha256 hex>.md` under
+    `keep_dir`, made when missing. It keeps nothing but for a return
+    whose error comes after the review turn itself returned. That
+    error is renamed `<old>; review text kept at <dir name>/<file
+    name>`, relative to `out_dir`, never absolute. An `OSError` on the
+    write instead renames it `<old>; review text not kept: <exc>` and
+    raises nothing. A clean extraction keeps nothing. So does a
+    rejected window on any extraction turn, and the review turn's own
+    raise or reset before it returns. `keep_dir=None` keeps nothing."""
+    from saffron import credentials
+    from saffron.agents.artifacts import hash_artifact
+    from saffron.spec_review import run_spec_review
+
+    _TOKEN = "ghp_" + "a" * 20
+    _TEXT = J + f"\nleaked: {_TOKEN}\n"
+
+    def _run_keep(script, keep_dir):
+        return run_spec_review(
+            _CONTAINER,
+            system_prompt=_SYSTEM_PROMPT,
+            prompt=_PROMPT,
+            agent=_Agent(script),
+            keep_dir=keep_dir,
+        )
+
+    def _expect_file(keep_dir):
+        redacted, kinds = credentials.redact(_TEXT, token=None)
+        assert "a GitHub token" in kinds
+        assert _TOKEN not in redacted
+        name = f"review-{hash_artifact(redacted)}.md"
+        path = keep_dir / name
+        assert path.exists(), f"expected a kept file at {path}"
+        assert path.read_text() == redacted
+        return f"{keep_dir.name}/{name}"
+
+    # The five error returns after the review turn itself returned.
+    scenarios = {
+        "no-session": lambda: [_first(text=_TEXT, session_id=None)],
+        "raised-then-raised": lambda: [
+            _first(text=_TEXT),
+            implement.AgentFailed("cut"),
+            implement.AgentFailed("also cut"),
+        ],
+        "raised-then-refused": lambda: [
+            _first(text=_TEXT),
+            implement.AgentFailed("cut"),
+            _second(structured_output=S),
+        ],
+        "refused-then-raised": lambda: [
+            _first(text=_TEXT),
+            _second(structured_output=S),
+            implement.AgentFailed("also cut"),
+        ],
+        "refused-then-refused": lambda: [
+            _first(text=_TEXT),
+            _second(structured_output=S),
+            _second(structured_output=S),
+        ],
+    }
+    for name, build in scenarios.items():
+        baseline = _run_keep(build(), None)
+        assert baseline.error is not None
+        assert baseline.text == ""
+        keep_dir = tmp_path / f"{name}.spec-review"
+        kept = _run_keep(build(), keep_dir)
+        assert kept.text == ""
+        rel = _expect_file(keep_dir)
+        assert kept.error == f"{baseline.error}; review text kept at {rel}"
+        assert kept.cost_usd == baseline.cost_usd
+        assert kept.session_id == baseline.session_id
+        assert kept.num_turns == baseline.num_turns
+        assert kept.resets_at is None
+
+    # Eleven returns that keep nothing: a clean extraction or clean
+    # re-ask, each rejected window, and the review turn's own reset or raise.
+    no_keep_scenarios = {
+        "clean": lambda: [_first(text=_TEXT), _second()],
+        "refused-then-clean": lambda: [
+            _first(text=_TEXT),
+            _second(structured_output=S),
+            _second(),
+        ],
+        "raised-then-clean": lambda: [
+            _first(text=_TEXT),
+            implement.AgentFailed("cut"),
+            _second(),
+        ],
+        "first-rejected-returned": lambda: [
+            _first(text=_TEXT),
+            _second(status="rejected", resets_at=9),
+        ],
+        "first-rejected-raised": lambda: [
+            _first(text=_TEXT),
+            implement.AgentFailed(
+                "api_error",
+                _attempt(status="rejected", resets_at=9, session_id="s-2"),
+            ),
+        ],
+        "refused-reask-rejected-returned": lambda: [
+            _first(text=_TEXT),
+            _second(structured_output=S),
+            _second(status="rejected", resets_at=9),
+        ],
+        "refused-reask-rejected-raised": lambda: [
+            _first(text=_TEXT),
+            _second(structured_output=S),
+            implement.AgentFailed(
+                "api_error",
+                _attempt(status="rejected", resets_at=9, session_id="s-3"),
+            ),
+        ],
+        "raise-reask-rejected-returned": lambda: [
+            _first(text=_TEXT),
+            implement.AgentFailed("cut"),
+            _second(status="rejected", resets_at=9),
+        ],
+        "raise-reask-rejected-raised": lambda: [
+            _first(text=_TEXT),
+            implement.AgentFailed("cut"),
+            implement.AgentFailed(
+                "api_error",
+                _attempt(status="rejected", resets_at=9, session_id="s-3"),
+            ),
+        ],
+        "review-turn-rejected": lambda: [
+            _first(text=_TEXT, status="rejected", resets_at=9)
+        ],
+        "review-turn-raised": lambda: [implement.AgentFailed("boom")],
+    }
+    assert len(no_keep_scenarios) == 11
+    for name, build in no_keep_scenarios.items():
+        baseline = _run_keep(build(), None)
+        keep_dir = tmp_path / f"{name}.spec-review"
+        kept = _run_keep(build(), keep_dir)
+        assert kept.error == baseline.error
+        assert not keep_dir.exists()
+
+    # Two failed sessions for one spec: different texts, different files,
+    # neither overwritten.
+    shared_dir = tmp_path / "SA-77.spec-review"
+    _run_keep([_first(text=_TEXT, session_id=None)], shared_dir)
+    other_text = _TEXT + "a second failure\n"
+    _run_keep([_first(text=other_text, session_id=None)], shared_dir)
+    assert len(list(shared_dir.iterdir())) == 2
+
+    # A directory path that is a file: the write raises `OSError`, kept
+    # in the error, and nothing propagates.
+    not_a_dir = tmp_path / "not-a-dir"
+    not_a_dir.write_text("already a file\n")
+    result = _run_keep([_first(text=_TEXT, session_id=None)], not_a_dir)
+    assert result.error is not None
+    assert result.error.startswith("no session to extract from; review text not kept: ")
+    assert not_a_dir.read_text() == "already a file\n"
 
 
 def test_a_spec_review_session_names_each_model_its_turns_named():
@@ -899,13 +1353,15 @@ def test_a_spec_review_session_names_each_model_its_turns_named():
     double = _Agent([_named(_first(session_id=None), "m-4")])
     assert _run(double).model == "m-4"
 
-    # 5: a failed extraction turn, raised with an attempt naming a model.
+    # 5: a failed extraction turn, raised with an attempt naming a model,
+    # then a clean re-ask naming none.
     double = _Agent(
         [
             _named(_first(), "m-5a"),
             implement.AgentFailed(
                 "cut", _named(_attempt(cost=0.25, session_id="s-2"), "m-5b")
             ),
+            _KILLED,
         ]
     )
     assert _run(double).model == "m-5a,m-5b"
@@ -1305,16 +1761,16 @@ def test_a_spec_review_re_asks_once_when_its_extraction_is_not_the_schema():
         num_turns=9,
     )
 
-    # Second at cost 3.0, third the killed turn: `last_cost_usd` caps at 1.0.
+    # Second at cost 3.0, third the killed turn: `last_cost_usd` caps at 1.5.
     double = _Agent([_first(), _second_null(cost=3.0), _KILLED])
     result = _run(double)
     assert len(double.calls) == 3
     _assert_third_call(
-        double, prompt_text=reask_prompt_null, resume="s-2", last_cost_usd=1.0
+        double, prompt_text=reask_prompt_null, resume="s-2", last_cost_usd=1.5
     )
     assert result == SpecReviewSession(
         text="",
-        cost_usd=4.5,
+        cost_usd=5.0,
         error="the agent produced no result event",
         resets_at=None,
         session_id="s-2",

@@ -1442,11 +1442,12 @@ def _stack_review(
                 "that revision: review that text, and treat a change "
                 "to what the spec is for as a scope blocker.\n"
             ) + f"<spec>\n{spec_text}\n</spec>\n"
+        session_dir = out_dir / f"{candidate.spec.id}.spec-review"
         agent = partial(
             implement.run_agent,
             spec_id=candidate.spec.id,
             timeout_s=spec_review.SPEC_REVIEW_TIMEOUT_S,
-            emit=_spec_session_emit(out_dir / f"{candidate.spec.id}.spec-review"),
+            emit=_spec_session_emit(session_dir),
         )
         with end_review.layer_cell(
             fields,
@@ -1457,7 +1458,11 @@ def _stack_review(
             spec_session=True,
         ) as container:
             return spec_review.run_spec_review(
-                container, system_prompt=system_prompt, prompt=prompt, agent=agent
+                container,
+                system_prompt=system_prompt,
+                prompt=prompt,
+                agent=agent,
+                keep_dir=session_dir,
             )
 
     return run

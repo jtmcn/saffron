@@ -7743,7 +7743,7 @@ def test_queue_stack_prints_the_stack_order(tmp_path, capsys):
 
 
 def test_queue_stack_prints_each_layers_admission_threshold_and_the_total(
-    tmp_path, capsys
+    tmp_path, capsys, monkeypatch
 ):
     """`saffron queue --stack` ends with an admission block over its own
     stack order (backlog item b-0a08bf, `DESIGN.md` §7.1). A header names
@@ -7753,6 +7753,7 @@ def test_queue_stack_prints_each_layers_admission_threshold_and_the_total(
     SY-4 depends on SY-9, which no spec here declares, and stays refused.
     It adds no admission line. Without `--stack`, and under
     `--stack` with no candidate at all, no admission line is printed."""
+    monkeypatch.setattr(spec_review, "SPEC_REVIEW_SESSION_USD", 8.0)
     repo = _stack_admission_repo(tmp_path)
     home = tmp_path / "home"
 
@@ -7969,6 +7970,7 @@ def test_each_stack_layers_threshold_agrees_with_what_run_stack_batch_admits(
     equals `--budget` less both shares `_batch` passed. Driven under the
     real shares and spec review cap, then again with all three patched, so
     a copied constant fails either run."""
+    monkeypatch.setattr(spec_review, "SPEC_REVIEW_SESSION_USD", 8.0)
     thresholds, total = _parse_admission_block(
         tmp_path, capsys, dirname="repo-admission-real"
     )
@@ -8046,6 +8048,7 @@ def test_a_sibling_threshold_is_the_least_budget_every_larger_one_admits(
     every larger budget tried. A cent below starts the other two and passes
     `SY-3` over. $60 starts `SY-3` too, by passing over `SY-2`, so a lower
     budget can admit a layer the line does not price (b-d1c277)."""
+    monkeypatch.setattr(spec_review, "SPEC_REVIEW_SESSION_USD", 8.0)
 
     def _sibling(i, budget_usd):
         return Candidate(
@@ -8251,6 +8254,7 @@ def test_a_stack_batch_prints_the_admission_block_saffron_queue_prints(
     batch is refused. It matches again under patched shares and a
     patched spec review cap. An empty order and a plain `saffron batch`
     print none."""
+    monkeypatch.setattr(spec_review, "SPEC_REVIEW_SESSION_USD", 8.0)
 
     def _block_from(home, budget, *, partial):
         result = _drive_stack_admission_batch(
@@ -8339,6 +8343,7 @@ def test_a_stack_batch_below_its_total_is_refused_before_any_batch_row(
     reconcile already ran. At the total the batch is admitted: one page
     rewrite, one `batches` row, every layer started, `batch: DRAINED` and
     one stack view."""
+    monkeypatch.setattr(spec_review, "SPEC_REVIEW_SESSION_USD", 8.0)
     order = _fe3488_order()
 
     with_corpse = _drive_stack_admission_batch(
@@ -8409,6 +8414,7 @@ def test_partial_runs_a_stack_order_below_its_total(tmp_path, monkeypatch, capsy
     """`--partial` starts the order at a budget below the total, as a
     stack batch did before this change. It admits what the budget covers
     and passes the rest over. At the total no flag is needed."""
+    monkeypatch.setattr(spec_review, "SPEC_REVIEW_SESSION_USD", 8.0)
     order = _fe3488_order()
 
     below = _drive_stack_admission_batch(
@@ -10615,7 +10621,7 @@ def test_a_stack_batchs_spec_with_no_predecessor_is_seeded_on_the_pull_request_i
 
     monkeypatch.setattr(implement, "run_agent", _fake_run_agent)
 
-    def _fake_run_spec_review(container, *, system_prompt, prompt, agent):
+    def _fake_run_spec_review(container, *, system_prompt, prompt, agent, **kwargs):
         agent(container, prompt="x", options={})
         return object()
 
@@ -11768,7 +11774,7 @@ def test_a_spec_review_fills_cores_prompt_from_its_base_policy_in_a_cell_at_its_
     review_calls: list[dict] = []
     sentinels: list[object] = []
 
-    def _fake_run_spec_review(container, *, system_prompt, prompt, agent):
+    def _fake_run_spec_review(container, *, system_prompt, prompt, agent, **kwargs):
         agent(container, prompt="x", options={})
         sentinel = object()
         sentinels.append(sentinel)
@@ -12219,6 +12225,83 @@ def test_a_spec_revision_fills_cores_writer_prompt_from_its_base_policy_in_a_cel
     )
     assert agent_calls[-1]["options"]["system_prompt"] == expected_bare_prompt
     assert cell_up_calls[-1]["thread_env"] == {}
+
+
+def test_a_batch_or_draft_spec_review_keeps_its_text_beside_its_event_log(
+    tmp_path, monkeypatch
+):
+    """A batch's spec review and a draft's spec review both keep a
+    failed extraction's text in the directory the spec's event log is
+    written to: `<out_dir>/<spec id>.spec-review`. `_stack_review`
+    passes that directory to `run_spec_review` as `keep_dir`, and the
+    draft's `review` adapter reaches it through `_stack_review`. The
+    error `read_spec_review` reads from that session names the kept
+    file relative to `out_dir`."""
+    rig = _spec_session_rig(tmp_path, monkeypatch)
+    mirror, base_sha = rig.mirror, rig.base_sha
+    repo, out_dir, _candidate = rig.repo, rig.out_dir, rig.candidate
+
+    def _turn(**fields):
+        return implement.AttemptResult(
+            subtype="success", terminal_reason=None, text="", **fields
+        )
+
+    def _fake_run_agent(
+        container,
+        *,
+        prompt,
+        options,
+        spec_id,
+        timeout_s,
+        resume=None,
+        emit=None,
+        last_cost_usd=0.0,
+    ):
+        if resume is None:
+            return _turn(session_id="s-1", num_turns=7, cost_usd_est=0.5)
+        # Both the first extraction turn and its re-ask lack a structured
+        # output, so the extraction is refused each time.
+        return _turn(
+            session_id="s-2", num_turns=2, cost_usd_est=0.25, structured_output=None
+        )
+
+    monkeypatch.setattr(implement, "run_agent", _fake_run_agent)
+
+    pinned = task.PinnedBase(
+        mirror=mirror, url="https://github.com/o/r.git", base_sha=base_sha
+    )
+    review = cli._stack_review(pinned=pinned, repo=repo, out_dir=out_dir)
+
+    session = review(_candidate("SY-1"), None)
+    read = spec_review.read_spec_review(session)
+    assert read.error is not None
+
+    kept_dir = out_dir / "SY-1.spec-review"
+    kept_files = list(kept_dir.glob("review-*.md"))
+    assert len(kept_files) == 1
+    rel = f"SY-1.spec-review/{kept_files[0].name}"
+    assert (
+        read.error
+        == f"not the schema: the turn returned no structured output; review text kept at {rel}"
+    )
+    assert str(out_dir) not in read.error
+
+    write, draft_review, revise = cli._draft_adapters(
+        pinned=pinned, repo=repo, out_dir=out_dir, spec_id="SY-2"
+    )
+    draft_session = draft_review(".saffron/specs/SY-2.md", "draft text\n")
+    draft_read = spec_review.read_spec_review(draft_session)
+    assert draft_read.error is not None
+
+    draft_dir = out_dir / "SY-2.spec-review"
+    draft_files = list(draft_dir.glob("review-*.md"))
+    assert len(draft_files) == 1
+    draft_rel = f"SY-2.spec-review/{draft_files[0].name}"
+    assert draft_read.error == (
+        f"not the schema: the turn returned no structured output; "
+        f"review text kept at {draft_rel}"
+    )
+    assert str(out_dir) not in draft_read.error
 
 
 def test_a_stack_batch_wires_its_spec_review_and_mint_once_readiness_passes(
@@ -12903,7 +12986,7 @@ def test_a_stack_batchs_citation_check_and_spec_review_read_one_fetch(
 
     monkeypatch.setattr(implement, "run_agent", _fake_run_agent)
 
-    def _fake_run_spec_review(container, *, system_prompt, prompt, agent):
+    def _fake_run_spec_review(container, *, system_prompt, prompt, agent, **kwargs):
         agent(container, prompt="x", options={})
         return object()
 
@@ -16232,7 +16315,7 @@ def test_a_draft_writes_reviews_and_revises_in_spec_cells_at_the_pinned_base(
 
     reviewer_calls: list[dict] = []
 
-    def _fake_run_spec_review(container, *, system_prompt, prompt, agent):
+    def _fake_run_spec_review(container, *, system_prompt, prompt, agent, **kwargs):
         agent(container, prompt=prompt, options={})
         reviewer_calls.append(
             {"container": container, "system_prompt": system_prompt, "prompt": prompt}
