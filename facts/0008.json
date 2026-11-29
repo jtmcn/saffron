@@ -1,0 +1,1 @@
+{"at": "2026-11-29T02:28:40.222683+00:00", "batch_key": "111", "kind": "spec_review", "payload": {"block": "{\n  \"findings\": []\n}", "block_sha256": "0c54b7e283b24ef7991b013aeebef8a4d81bb93b6f4be6115a601c74ba708123", "error": null, "n": 1, "route": "run"}, "repo": "saffron", "task_key": "6b7fa32a6492b7da9418e5ec4d97bde8"}
