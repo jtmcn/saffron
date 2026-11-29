@@ -4,7 +4,7 @@ title: "The follow-up writer cites `/dev/null:203-251`, a new file's diff header
 status: open
 tier: 3
 filed: 2026-11-28
-specs: []
+specs: [SA-0456]
 prs: []
 commits: []
 cites: [§5.7]
