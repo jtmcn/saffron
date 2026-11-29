@@ -1,11 +1,12 @@
 ---
 id: b-281f0a
 title: Four of the spec review's six checks have right answers, and every spec pays a subagent to work them out by eye
-status: partial
+status: done
+closed: 2026-11-28
 tier: 2
 filed: 2026-09-19
 specs: [SA-0112, SA-0435]
-prs: [378, 382]
+prs: [378, 382, 1344]
 commits: []
 cites: []
 related: [123, 124, 145, 152, 153]
@@ -147,3 +148,6 @@ matters.
   without `preserves` names one case of a parametrised test. A `preserves`
   witness is exempt, since its test already exists. The `specs:` bullet stays out of it, as
   the 2026-09-19 entry found: `records/check.py` holds that link already.
+- 2026-11-28: done in #1344 (`SA-0435`), from the spec loop's run 87.
+  `tests/test_queued_specs.py` fails a queued spec whose witness without
+  `preserves` names one case of a parametrised test.

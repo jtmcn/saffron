@@ -32,3 +32,7 @@ a follow-up that each overlap a lower layer, and neither is refused.
 ## Record
 
 - 2026-11-27: filed from the spec loop's run 86.
+- 2026-11-28: found again in the spec loop's run 87, by a review seat on
+  #1348 (`SA-0438`). `chain_branches` (`saffron/scheduler.py:1265-1267`)
+  seeds the exempt set (`saffron/batch.py:614-620`), so a follow-up keeps
+  the gap #1348 closed for the queue.

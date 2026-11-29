@@ -1,10 +1,11 @@
 ---
 id: 43
 title: Two of `cell/session.py`'s events never fit a kind, and `emit` is not the whole output seam
-status: partial
+status: done
+closed: 2026-11-28
 tier: 2
 specs: [SA-0029, SA-0030, SA-0031, SA-0041, SA-0042, SA-0101, SA-0436]
-prs: [351]
+prs: [351, 1345]
 commits: []
 cites: []
 related: []
@@ -118,3 +119,8 @@ two are now `emit(<Event>)`, against existing kinds and with no message change.
   free string. The item stays partial on it.
 - 2026-11-26: specced as `SA-0436`. It hands the line to `emit` as a
   `PhaseStart` labelled `re-verify`, and empties `FINDINGS`.
+- 2026-11-28: done in #1345 (`SA-0436`), from the spec loop's run 87.
+  `reverify` hands its line to `emit` as a `PhaseStart` labelled
+  `re-verify`, and `FINDINGS` is empty. `regate` and the finishing suite in
+  `cli.py` still print it through `reverify`'s default, since neither holds a
+  task's log.
