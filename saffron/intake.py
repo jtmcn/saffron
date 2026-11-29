@@ -47,6 +47,10 @@ _CRITERIA_SECTION = re.compile(
     r"^##\s*Acceptance criteria\s*$(.*?)(?=^##\s|\Z)",
     re.MULTILINE | re.DOTALL | re.IGNORECASE,
 )
+_NOTES_SECTION = re.compile(
+    r"^##\s*Notes for the agent\s*$(.*?)(?=^##\s|\Z)",
+    re.MULTILINE | re.DOTALL | re.IGNORECASE,
+)
 
 # What vulture reports, as `.saffron/gates/dead.py` keys it; that script reads this field itself.
 PENDING_SYMBOL = r"^[^\s:]+::[A-Za-z_][A-Za-z0-9_]*$"
@@ -748,13 +752,17 @@ def coverage_problems(spec: Spec) -> list[str]:
 
 def prose_wrong_version_lines(spec: Spec) -> list[str]:
     """Report one line per criterion of `spec.acceptance` with no declared
-    `wrong_versions`, where the body holds a lead (backlog item b-ef8543).
+    `wrong_versions`, where the notes hold a lead (backlog item b-ef8543).
 
-    Searches the whole body for the first match of `WRONG_VERSION_LEAD`. Its
-    text is quoted with whitespace collapsed to one space, in the case the
-    body writes it. No shape here is a load error, so this refuses nothing.
+    Searches the `## Notes for the agent` section alone for the first match
+    of `WRONG_VERSION_LEAD`. Its text is quoted with whitespace collapsed to
+    one space, in the case the section writes it. No shape here is a load
+    error, so this refuses nothing.
     """
-    match = WRONG_VERSION_LEAD.search(spec.body)
+    section = _NOTES_SECTION.search(spec.body)
+    if section is None:
+        return []
+    match = WRONG_VERSION_LEAD.search(section.group(1))
     if match is None:
         return []
     lead = " ".join(match.group(0).split())

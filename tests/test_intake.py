@@ -1379,9 +1379,10 @@ def _wrong_version_spec(notes: str, context: str, flags: tuple[bool, ...]) -> Sp
 def test_prose_wrong_version_lines_names_each_criterion_that_declares_none():
     """`intake.prose_wrong_version_lines` (backlog item b-ef8543) reports one
     line per criterion with no declared `wrong_versions`, naming the first
-    lead `WRONG_VERSION_LEAD` matches in the body. Only the second of three
-    criteria declares, so criteria 1 and 3 each get a line. Each line
-    quotes the lead with whitespace collapsed, in the body's own case."""
+    lead `WRONG_VERSION_LEAD` matches in the notes section. Only the second
+    of three criteria declares, so criteria 1 and 3 each get a line. Each
+    line quotes the lead with whitespace collapsed, in the section's own
+    case."""
     from saffron.intake import prose_wrong_version_lines
 
     bodies = [
@@ -1401,11 +1402,6 @@ def test_prose_wrong_version_lines_names_each_criterion_that_declares_none():
         ),
         ("Some context.", "These fail them nonetheless:", "These fail them"),
         ("Some context.", "These\nfail it, noted below:", "These fail it"),
-        (
-            "Each of these failed its own guard, so watch closely.",
-            "Nothing follows here.",
-            "Each of these failed",
-        ),
     ]
     for context, notes, lead in bodies:
         spec = _wrong_version_spec(notes, context, (False, True, False))
@@ -1415,6 +1411,59 @@ def test_prose_wrong_version_lines_names_each_criterion_that_declares_none():
         ]
         assert prose_wrong_version_lines(spec) == expected
         assert prose_wrong_version_lines(spec) == expected
+
+
+def test_prose_wrong_version_lines_ignores_a_lead_outside_the_notes_section():
+    """`prose_wrong_version_lines` reads only `## Notes for the agent`
+    (backlog item b-ef8543). A lead sitting under `## Context` instead, with
+    the notes section holding none, is never found."""
+    from saffron.intake import prose_wrong_version_lines
+
+    spec = _wrong_version_spec(
+        "Nothing follows here.",
+        "Each of these failed its own guard, so watch closely.",
+        (False, True, False),
+    )
+    assert prose_wrong_version_lines(spec) == []
+    assert prose_wrong_version_lines(spec) == []
+
+
+def test_prose_wrong_version_lines_is_empty_with_no_notes_section_at_all():
+    """`prose_wrong_version_lines` returns an empty list where the body
+    holds no notes section (backlog item b-ef8543). `## Context` carries a
+    lead a notes section would match, and this ignores it too."""
+    from saffron.intake import prose_wrong_version_lines
+
+    text = (
+        "---\nid: TE-2\ntitle: t\ntype: feature\nacceptance:\n"
+        "  - claim: criterion 1 claim\n    witness: t.py::test_c1\n"
+        "---\n\n## Context\n"
+        "Each of these failed its own guard, so watch closely.\n"
+    )
+    spec = parse_spec(text)
+    assert prose_wrong_version_lines(spec) == []
+    assert prose_wrong_version_lines(spec) == []
+
+
+def test_prose_wrong_version_lines_finds_the_notes_heading_in_any_case():
+    """`_NOTES_SECTION` finds the heading without regard to case (backlog
+    item b-ef8543), the same as `_CRITERIA_SECTION` does for its own
+    heading. A heading spelled `## NOTES FOR THE AGENT` still bounds the
+    section the lead is read from."""
+    from saffron.intake import prose_wrong_version_lines
+
+    text = (
+        "---\nid: TE-3\ntitle: t\ntype: feature\nacceptance:\n"
+        "  - claim: criterion 1 claim\n    witness: t.py::test_c1\n"
+        "---\n\n## Context\nSome context.\n\n## NOTES FOR THE AGENT\n"
+        "These fail it:\n"
+    )
+    spec = parse_spec(text)
+    expected = [
+        "TE-3 criterion 1: its notes say 'These fail it' and it declares no wrong_versions"
+    ]
+    assert prose_wrong_version_lines(spec) == expected
+    assert prose_wrong_version_lines(spec) == expected
 
 
 def test_prose_wrong_version_lines_is_empty_without_a_lead_or_an_undeclared_criterion():
