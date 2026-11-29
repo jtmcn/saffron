@@ -1,0 +1,10 @@
+tests/test_cli.py::test_adopt_takes_a_review_incomplete_task_and_admits_its_child_only_after_a_green_regate:
+  file: saffron/cli.py
+  find: 'if state in STALE_PUSH_STATES:'
+  replace: 'if state == "REBUTTAL_UNJUDGED":'
+  case: an adopted REVIEW_INCOMPLETE head trusted as pushed
+tests/test_ledger_fold_task.py::test_migrate_keeps_a_kept_review_incomplete_rows_own_state_and_push_trust:
+  file: saffron/record/migrate.py
+  find: '{"pushed_sha": task["pushed_sha"], "untrusted": True},'
+  replace: '{"pushed_sha": task["pushed_sha"]},'
+  case: a kept row migrated with a trusted push
