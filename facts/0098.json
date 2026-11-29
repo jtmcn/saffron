@@ -1,0 +1,1 @@
+{"at": "2026-11-29T10:23:46.456646+00:00", "batch_key": "112", "kind": "rebuttal", "payload": {"answer": "answered", "error": null, "position": 6, "rebuttal": "fixed: Wrapped the \"criterion file is not UTF-8 at the base\" call in _no_raise, matching finding 7.", "verdict": null}, "repo": "saffron", "task_key": "6cb5bf2cffbb676fa49c0901822bfde6"}
