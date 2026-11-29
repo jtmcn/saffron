@@ -5,10 +5,9 @@ The reader is `attach_mutants_at`, which `run_task` calls. `cli._stack_mint`
 only pins `ref_commit`'s answer on the task row, for `run_task` to read
 later. `run_regate`, `package_ready_task`, `run_commit_review` and the end
 review's `_review_one_layer` read it the same way, with no implementing cell
-(`b-c5da95`, `b-96508a`). `review_lines` is a third kind of reader. It tells
-a spec review session, in prose, what the ref held, since that cell never
-holds the ref either (`b-216235`). The host's own check decides what each
-line says. The writer is `saffron mutant`'s own work
+(`b-c5da95`, `b-96508a`). `review_lines` reads it for a spec review
+session, whose cell never holds the ref, and tells it in prose what the ref
+held (`b-216235`). The host's own check decides what each line says. The writer is `saffron mutant`'s own work
 (`SA-0339`). It fetches origin's copy of the ref and builds a new commit on
 top of it, then pushes. It never uses `saffron/repos/mirror.py`'s helpers.
 Those pass no environment, and the writer carries `GIT_TERMINAL_PROMPT=0`

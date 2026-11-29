@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from saffron import cli, end_review, mutants, preflight, spec_review
+from saffron.intake import Spec
 from saffron.ledger import Ledger
 from saffron.phases import package as package_phase
 from saffron.scheduler import Candidate, StackBase
@@ -491,7 +492,6 @@ def _rig(tmp_path, monkeypatch):
 
 
 def _spec_obj(spec_id: str):
-    from saffron.intake import Spec
 
     return Spec(id=spec_id, title="t", type="chore")
 
