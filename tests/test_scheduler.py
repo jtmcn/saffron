@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -233,6 +234,8 @@ def _write_spec(
     takes a list of ids. `claims` takes a list of `(claim, witness)` pairs,
     written as an `acceptance:` block so each one parses into a structured
     criterion."""
+    # Intake's own id shape (`saffron/intake.py`), so no fixture is refused unseen.
+    assert re.fullmatch(r"[A-Za-z0-9]+-[0-9]+", id), id
     lines = ["---", f"id: {id}", "title: t", f"type: {type}", f"priority: {priority}"]
     if depends_on:
         lines.append("depends_on:")
@@ -1264,7 +1267,7 @@ def test_a_second_dependency_is_not_an_ancestor_and_still_refuses(tmp_path, ledg
     other open parent (b-1572e7). `TE-1` names two open parents, `TE-0`
     and `TE-9`, and neither's chain reaches the other. So `TE-1` is
     refused under the `depends_on` kind, naming the second entry. Not
-    `TE-A`, a further ancestor on `TE-0`'s own chain, which a walk
+    `TE-7`, a further ancestor on `TE-0`'s own chain, which a walk
     reaching every entry now exempts from the superseded overlap check."""
     directory = _spec_dir(tmp_path)
     _write_spec(
@@ -1274,10 +1277,17 @@ def test_a_second_dependency_is_not_an_ancestor_and_still_refuses(tmp_path, ledg
         touches=["shared.py", "sibling.py"],
         depends_on=["TE-0", "TE-9"],
     )
-    _write_spec(directory, "b.md", id="TE-0", touches=["mid.py"], depends_on=["TE-A"])
-    _write_spec(directory, "d.md", id="TE-A", touches=["base.py"])
+    _write_spec(directory, "b.md", id="TE-0", touches=["mid.py"], depends_on=["TE-7"])
+    _write_spec(directory, "d.md", id="TE-7", touches=["shared.py"])
     _write_spec(directory, "c.md", id="TE-9", touches=["other.py"])
     repo_id = _repo(ledger)
+    _task_at(
+        ledger,
+        repo_id,
+        spec_id="TE-7",
+        spec_sha=_sha(directory / "d.md"),
+        state="READY_FOR_REVIEW",
+    )
     _task_at(
         ledger,
         repo_id,
@@ -1293,12 +1303,25 @@ def test_a_second_dependency_is_not_an_ancestor_and_still_refuses(tmp_path, ledg
         state="READY_FOR_REVIEW",
     )
 
-    _candidates, refusals = build_queue(directory, repo_id, ledger)
+    # TE-7's open pull request overlaps TE-1, so only a walk reaching it exempts it.
+    gh = _fake_gh(
+        [
+            {
+                "headRefName": "saffron/TE-7",
+                "url": "https://example/pull/7",
+                "files": [{"path": "shared.py"}],
+            }
+        ]
+    )
+    _candidates, refusals = build_queue(
+        directory, repo_id, ledger, repo_slug="o/r", gh=gh
+    )
 
     mine = next(r for r in refusals if r.path.name == "a.md")
     assert mine.kind == "depends_on"
     assert "TE-9" in mine.reason
-    assert "TE-A" not in mine.reason
+    assert "TE-7" not in mine.reason
+    assert "https://example/pull/7" not in mine.reason
 
 
 def test_a_dependency_cycle_does_not_hang_the_ancestor_walk(tmp_path, ledger):
@@ -1357,21 +1380,19 @@ def test_a_dependency_cycle_does_not_hang_the_ancestor_walk(tmp_path, ledger):
 
 def test_an_unscanned_parent_ends_the_walk_without_raising(tmp_path, ledger):
     """A parent the scan cannot see ends the walk quietly rather than
-    raising. `TE-0` (a real, scanned parent) itself depends on `TE-GONE`,
+    raising. `TE-0` (a real, scanned parent) itself depends on `TE-98`,
     which is retired to `specs/done/` — the operator's own assertion that its
     work already shipped, and not among the specs `parent_of` is built from.
     The walk still exempts `TE-0`'s immediate parent along the way, but must
-    not raise trying to look `TE-GONE` up to go further."""
+    not raise trying to look `TE-98` up to go further."""
     directory = _spec_dir(tmp_path)
     _write_spec(
         directory, "a.md", id="TE-1", touches=["shared.py"], depends_on=["TE-0"]
     )
-    _write_spec(
-        directory, "b.md", id="TE-0", touches=["mid.py"], depends_on=["TE-GONE"]
-    )
+    _write_spec(directory, "b.md", id="TE-0", touches=["mid.py"], depends_on=["TE-98"])
     done = directory / "done"
     done.mkdir()
-    _write_spec(done, "c.md", id="TE-GONE", touches=["base.py"])
+    _write_spec(done, "c.md", id="TE-98", touches=["base.py"])
     repo_id = _repo(ledger)
     _task_at(
         ledger,
@@ -1383,7 +1404,7 @@ def test_an_unscanned_parent_ends_the_walk_without_raising(tmp_path, ledger):
     gh = _fake_gh(
         [
             {
-                "headRefName": "saffron/TE-GONE",
+                "headRefName": "saffron/TE-98",
                 "url": "g",
                 "files": [{"path": "shared.py"}],
             }
