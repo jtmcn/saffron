@@ -310,7 +310,9 @@ answer to each.
 - which follow-up spec fields the host enforces: `touches`, budget, risk.
 - where the ledger and the record keep the stack's layers.
 - how gate 0's open pull request check treats the batch's own tasks. Backlog
-  item 59 exempted a declared chain, and no item covers a stack's layers.
+  item 59 exempted a declared chain. `SA-0162` exempts a batch's recorded
+  layers for a follow-up or a revision, and b-910cef (`SA-0438`) a parent's
+  lower layers. b-0127fb holds the gap left.
 - what `RATE_LIMITED` does to the breaker in a stack batch (§4.2.1).
 - what `--until` and the budget leave running, and the reserve for the end
   review, the spec work and the finish.
