@@ -68,7 +68,7 @@ def _no_raise(call, *, label: str):
     an assertion, not on an uncaught exception around it."""
     try:
         return call()
-    except Exception as exc:  # noqa: BLE001 - reported, never narrowed
+    except Exception as exc:
         pytest.fail(f"review_lines raised for {label}: {exc!r}")
 
 
