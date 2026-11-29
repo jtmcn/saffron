@@ -566,3 +566,17 @@ versions, 15 run as edits and killed.
 
 112. A spec that makes a token stop counting names what the parser's state
      holds after it: the anchor, the clause and the previous clause.
+
+## SA-0455 (b-4377fa)
+
+One writer with a scope widening before review, two reviews, and a final
+round by hand. The writer found `saffron migrate` folds a kept, adopted
+`REVIEW_INCOMPLETE` row's push as trusted, and the operator took that fix
+in. Round 1 found no blocker. It asked for a mutant, a migrate docstring
+rewrite, a §5.5 hand edit and honest reader drivers, and raised the budget
+margin. Round 2 found one blocker: the planned mutant sat on the line the
+cell must rewrite. It also found the §5.5 and `CONTEXT.md` sentences named
+one exit of two. 19 wrong versions, all run as edits and killed.
+
+113. A mutant pins text the change leaves alone, never the line it edits.
+114. A hand edit that names how a state is left names every exit §3.3 lists.
