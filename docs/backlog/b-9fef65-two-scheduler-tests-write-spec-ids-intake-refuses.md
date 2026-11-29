@@ -1,11 +1,12 @@
 ---
 id: b-9fef65
 title: "Two scheduler tests write the spec ids `TE-A` and `TE-GONE`, which intake refuses, so one assertion passes vacuously"
-status: open
+status: done
+closed: 2026-11-28
 tier: 3
 filed: 2026-11-28
 specs: []
-prs: []
+prs: [1358]
 commits: []
 cites: []
 related: [b-910cef]
@@ -31,3 +32,4 @@ and the test fails when the walk stops before it.
 ## Record
 
 - 2026-11-28: filed from the spec loop's run 87.
+- 2026-11-28: done in #1358, by hand. A fixture takes a valid ancestor id, and a walk that stops early fails the test.

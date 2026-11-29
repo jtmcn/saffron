@@ -1,12 +1,13 @@
 ---
 id: b-5a7610
 title: "ADR 7 still says no item covers how gate 0's open pull request check treats a stack's layers"
-status: open
+status: done
+closed: 2026-11-28
 tier: 3
 outside_cell: true
 filed: 2026-11-28
 specs: []
-prs: []
+prs: [1358]
 commits: []
 cites: [§4.2.1]
 related: [b-910cef, b-0127fb]
@@ -31,3 +32,4 @@ The bullet names b-910cef, `SA-0162` and b-0127fb, or leaves the list.
 ## Record
 
 - 2026-11-28: filed from the spec loop's run 87.
+- 2026-11-28: done in #1358, by hand. The bullet names `SA-0162`, b-910cef and b-0127fb.
