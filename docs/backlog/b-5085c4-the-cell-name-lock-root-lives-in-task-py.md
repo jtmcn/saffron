@@ -1,11 +1,12 @@
 ---
 id: b-5085c4
 title: "`CELL_NAME_LOCK_ROOT` lives in `saffron/task.py`, so three other callers import `task` for the lock module's own path"
-status: open
+status: done
+closed: 2026-11-28
 tier: 3
 filed: 2026-11-28
 specs: []
-prs: []
+prs: [1359]
 commits: []
 cites: [§5.1]
 related: [b-d9ed45, b-e93bf0]
@@ -32,3 +33,5 @@ the fixture read it there.
 ## Record
 
 - 2026-11-28: filed from the spec loop's run 87.
+- 2026-11-28: done in #1359, by hand. The root lives in
+  `saffron/cell_name_lock.py`, and every caller and the fixture read it there.
