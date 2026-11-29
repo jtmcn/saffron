@@ -1,3 +1,4 @@
+import base64
 import contextlib
 import importlib.util
 import json
@@ -26,8 +27,109 @@ from saffron.repos.policy import Policy
 
 REPO = Path(__file__).parent.parent
 FIXTURES = REPO / "docs" / "evidence" / "fixtures"
+BUNDLE = FIXTURES / "heads.bundle.b64"
 BASELINE = REPO / "docs" / "evidence" / "passes" / "2026-09-09-lens-corpus-baseline"
 RECORD = REPO / "docs" / "evidence" / "2026-09-09-lens-corpus-baseline.md"
+
+
+def repo_from_head_and_bundle(source: Path, bundle: Path | None, into: Path) -> Path:
+    """A bare repo at `into`, holding `source`'s HEAD.
+
+    No other ref of `source`, local or remote, reaches `into`. Handed a
+    `bundle` path (`base64.encodebytes`-encoded), `into` also holds every
+    commit the bundle's own refs name, and nothing else. Returns `into`.
+    A failed git command raises.
+    """
+    into.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["git", "init", "-q", "--bare", str(into)], check=True, capture_output=True
+    )
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(into),
+            "fetch",
+            "--no-tags",
+            str(source),
+            "+HEAD:refs/heads/head",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    if bundle is not None:
+        # A sibling of `into`, never inside it: a stray file left in the bare
+        # repo's own directory is not the shape `git fetch` expects there.
+        bundle_file = into.with_suffix(".bundle")
+        bundle_file.write_bytes(base64.b64decode(Path(bundle).read_bytes()))
+        try:
+            subprocess.run(
+                ["git", "-C", str(into), "fetch", str(bundle_file), "+refs/*:refs/*"],
+                check=True,
+                capture_output=True,
+            )
+        finally:
+            bundle_file.unlink()
+    return into
+
+
+@pytest.fixture(scope="module")
+def fixture_repo(tmp_path_factory):
+    return repo_from_head_and_bundle(
+        REPO, BUNDLE, tmp_path_factory.mktemp("fixture-repo")
+    )
+
+
+@pytest.fixture(scope="module")
+def head_only_repo(tmp_path_factory):
+    return repo_from_head_and_bundle(
+        REPO, None, tmp_path_factory.mktemp("head-only-repo")
+    )
+
+
+_B64_CHARS = frozenset(
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
+)
+
+
+def test_the_tracked_bundle_names_every_fixture_commit_head_lacks(tmp_path):
+    """The bundle's own contract, checked directly rather than through
+    `repo_from_head_and_bundle`.
+
+    76-character base64 lines, a last line of 1 to 76 characters, and a
+    `refs/fixtures/<sha>` ref for every commit `HEAD`'s own history lacks.
+    """
+    raw = BUNDLE.read_bytes()
+    assert raw.endswith(b"\n")
+    lines = raw[:-1].split(b"\n")
+    assert lines
+    for line in lines[:-1]:
+        assert len(line) == 76, line
+        assert set(line) <= _B64_CHARS, line
+    assert 1 <= len(lines[-1]) <= 76
+    assert set(lines[-1]) <= _B64_CHARS, lines[-1]
+
+    bundle_file = tmp_path / "heads.bundle"
+    bundle_file.write_bytes(base64.b64decode(raw))
+    heads = subprocess.run(
+        ["git", "bundle", "list-heads", str(bundle_file)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    ref_of = dict(line.split(" ", 1)[::-1] for line in heads.splitlines())
+
+    for fixture in corpus.load_corpus(FIXTURES):
+        for sha in (fixture.base_sha, fixture.head_sha):
+            ancestor = (
+                subprocess.run(
+                    ["git", "-C", str(REPO), "merge-base", "--is-ancestor", sha, "HEAD"]
+                ).returncode
+                == 0
+            )
+            if ancestor:
+                continue
+            assert ref_of.get(f"refs/fixtures/{sha}") == sha, (fixture.spec_id, sha)
 
 
 @pytest.fixture
@@ -229,7 +331,7 @@ def test_the_table_reports_the_aggregate_and_every_fixture(sa0062, one_defect_fi
     assert sa0062.spec_id in table and one_defect_fixture.spec_id in table
 
 
-def test_every_shipped_fixture_reproduces_its_own_declared_range():
+def test_every_shipped_fixture_reproduces_its_own_declared_range(fixture_repo):
     """What makes the archaeology auditable rather than claimed. A fixture
     whose `diff.patch` is not `pinned_diff(base, head)` at the range its own
     `fixture.toml` declares is grading a lens against a tree nobody has.
@@ -240,11 +342,11 @@ def test_every_shipped_fixture_reproduces_its_own_declared_range():
     literal `["git", "diff", ...]` here would make this test's own verdict
     depend on whichever machine's `~/.gitconfig` happens to run it."""
     for fixture in corpus.load_corpus(FIXTURES):
-        live = recovery.pinned_diff(REPO, fixture.base_sha, fixture.head_sha)
+        live = recovery.pinned_diff(fixture_repo, fixture.base_sha, fixture.head_sha)
         assert live == fixture.diff, fixture.spec_id
 
 
-def test_pinned_diff_survives_a_hostile_git_config(tmp_path, monkeypatch):
+def test_pinned_diff_survives_a_hostile_git_config(tmp_path, monkeypatch, fixture_repo):
     """C2's proof, kept as a regression rather than run once and discarded.
 
     A fake `$HOME` carrying `core.abbrev=12`, `diff.noprefix=true`,
@@ -272,14 +374,23 @@ def test_pinned_diff_survives_a_hostile_git_config(tmp_path, monkeypatch):
 
     fixture = lens_scoring.load_fixture(FIXTURES / "SA-0045")
 
-    pinned = recovery.pinned_diff(REPO, fixture.base_sha, fixture.head_sha)
+    pinned = recovery.pinned_diff(fixture_repo, fixture.base_sha, fixture.head_sha)
     assert pinned == fixture.diff
 
     bare = subprocess.run(
-        ["git", "-C", str(REPO), "diff", f"{fixture.base_sha}..{fixture.head_sha}"],
+        [
+            "git",
+            "-C",
+            str(fixture_repo),
+            "diff",
+            f"{fixture.base_sha}..{fixture.head_sha}",
+        ],
         capture_output=True,
         text=True,
     ).stdout
+    # An empty bare diff from an unread repo would also differ from the patch.
+    # This check alone would not have caught that.
+    assert bare.startswith("diff --git")
     assert bare != fixture.diff
 
 
@@ -329,12 +440,14 @@ def test_pinned_diff_reads_hunks_under_a_global_attr_tree(tmp_path, monkeypatch)
     assert "-one" in pinned and "+two" in pinned
 
 
-def test_every_shipped_fixture_s_spec_body_and_context_reproduce_from_git():
+def test_every_shipped_fixture_s_spec_body_and_context_reproduce_from_git(
+    fixture_repo,
+):
     """Hermetic reproduction of three more frozen inputs, the same way the diff
     is reproduced above: `spec_body.md` via `recovery.spec_body_at` (base
     tree, the off-branch fallback, or a disclosed-mutant spec — whichever
     this fixture needed) and `context.md`/`claude.md` via a plain `git show`.
-    All three need only this repo's git history, so a regression in the
+    All three need only `fixture_repo`'s git history, so a regression in the
     spec-body fallback fails here rather than shipping silently into a paid
     lens prompt.
 
@@ -345,12 +458,12 @@ def test_every_shipped_fixture_s_spec_body_and_context_reproduce_from_git():
     """
     for fixture in corpus.load_corpus(FIXTURES):
         spec_body = recovery.spec_body_at(
-            REPO, fixture.base_sha, fixture.head_sha, fixture.spec_id
+            fixture_repo, fixture.base_sha, fixture.head_sha, fixture.spec_id
         )
         assert spec_body == fixture.spec_body, fixture.spec_id
 
         context_md = subprocess.run(
-            ["git", "show", f"{fixture.base_sha}:CONTEXT.md"],
+            ["git", "-C", str(fixture_repo), "show", f"{fixture.base_sha}:CONTEXT.md"],
             capture_output=True,
             text=True,
             check=True,
@@ -358,7 +471,7 @@ def test_every_shipped_fixture_s_spec_body_and_context_reproduce_from_git():
         assert context_md == fixture.context_md, fixture.spec_id
 
         claude_md = subprocess.run(
-            ["git", "show", f"{fixture.base_sha}:CLAUDE.md"],
+            ["git", "-C", str(fixture_repo), "show", f"{fixture.base_sha}:CLAUDE.md"],
             capture_output=True,
             text=True,
             check=True,
@@ -1058,20 +1171,127 @@ def test_a_head_declaring_no_tests_gate_is_unproven_and_not_an_abort(
     assert "SA-0045" in pass_.table
 
 
-def test_every_shipped_fixture_s_head_declares_a_tests_gate():
+def test_every_shipped_fixture_s_head_declares_a_tests_gate(fixture_repo):
     """What keeps the driver's `unproven` branch a fallback rather than the
-    path every fixture takes. Read from git at each fixture's own `head_sha`,
-    the commit the cell is brought up at — the policy the driver itself will
-    resolve `tests` from, not this worktree's."""
+    path every fixture takes. Read from `fixture_repo` at each fixture's own
+    `head_sha`, the commit the cell is brought up at. That commit's policy
+    is what the driver resolves `tests` from, not this worktree's policy."""
     for fixture in corpus.load_corpus(FIXTURES):
         raw = subprocess.run(
-            ["git", "show", f"{fixture.head_sha}:.saffron/policy.yaml"],
+            [
+                "git",
+                "-C",
+                str(fixture_repo),
+                "show",
+                f"{fixture.head_sha}:.saffron/policy.yaml",
+            ],
             capture_output=True,
             text=True,
             check=True,
         ).stdout
         declared = Policy.model_validate(yaml.safe_load(raw)).gates
         assert "tests" in declared, fixture.spec_id
+
+
+def test_each_fixture_witness_reads_the_repo_it_is_handed(
+    tmp_path, monkeypatch, fixture_repo, head_only_repo
+):
+    """The second claim, proven hermetically.
+
+    `repo_from_head_and_bundle` holds exactly `source`'s HEAD plus a handed
+    bundle's own refs: not a side branch nobody bundled, and not every
+    fixture commit when handed no bundle at all. Then each witness above is
+    called directly. First against `fixture_repo`, built from this repo's
+    real HEAD and the shipped bundle, where `REPO` is unreadable and the cwd
+    is no repo at all. Then against `head_only_repo`, built with no bundle.
+    Neither falls back to `REPO` or the cwd.
+    """
+
+    def git(repo, *args):
+        return subprocess.run(
+            ["git", "-C", str(repo), *args],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    source = tmp_path / "source"
+    source.mkdir()
+    git(source, "init", "-q", "-b", "main")
+    git(source, "config", "user.email", "t@localhost")
+    git(source, "config", "user.name", "t")
+    (source / "main.txt").write_text("main\n")
+    git(source, "add", "main.txt")
+    git(source, "commit", "-qm", "main")
+
+    git(source, "checkout", "-qb", "side")
+    (source / "side.txt").write_text("side\n")
+    git(source, "add", "side.txt")
+    git(source, "commit", "-qm", "side")
+    side_sha = git(source, "rev-parse", "side")
+
+    git(source, "checkout", "-q", "main")
+    git(source, "checkout", "-qb", "third")
+    (source / "third.txt").write_text("third\n")
+    git(source, "add", "third.txt")
+    git(source, "commit", "-qm", "third")
+    third_sha = git(source, "rev-parse", "third")
+    git(source, "checkout", "-q", "main")  # HEAD is main again
+
+    raw_bundle = tmp_path / "third.bundle"
+    git(source, "bundle", "create", str(raw_bundle), "third", "^main")
+    encoded = tmp_path / "third.bundle.b64"
+    encoded.write_bytes(base64.encodebytes(raw_bundle.read_bytes()))
+
+    with_bundle = repo_from_head_and_bundle(source, encoded, tmp_path / "with-bundle")
+    no_bundle = repo_from_head_and_bundle(source, None, tmp_path / "no-bundle")
+
+    git(with_bundle, "cat-file", "-e", f"{third_sha}^{{commit}}")
+    with pytest.raises(subprocess.CalledProcessError):
+        git(no_bundle, "cat-file", "-e", f"{third_sha}^{{commit}}")
+    # Reached by a real ref (`side`) on `source`, and bundled by neither call.
+    # The helper takes only HEAD and the handed bundle's own refs.
+    with pytest.raises(subprocess.CalledProcessError):
+        git(with_bundle, "cat-file", "-e", f"{side_sha}^{{commit}}")
+
+    monkeypatch.setattr(sys.modules[__name__], "REPO", tmp_path / "no-such-repo")
+    monkeypatch.chdir(tmp_path)
+
+    test_every_shipped_fixture_reproduces_its_own_declared_range(fixture_repo)
+    with pytest.raises(AssertionError):
+        test_every_shipped_fixture_reproduces_its_own_declared_range(head_only_repo)
+
+    test_every_shipped_fixture_s_spec_body_and_context_reproduce_from_git(fixture_repo)
+    with pytest.raises((AssertionError, recovery.RecoveryError)):
+        test_every_shipped_fixture_s_spec_body_and_context_reproduce_from_git(
+            head_only_repo
+        )
+
+    test_every_shipped_fixture_s_head_declares_a_tests_gate(fixture_repo)
+    with pytest.raises(subprocess.CalledProcessError):
+        test_every_shipped_fixture_s_head_declares_a_tests_gate(head_only_repo)
+
+    # The hostile-config witness needs its own tmp_path and $HOME, fresh each
+    # call, so the fake $HOME from one does not leak into the next.
+    pass_dir = tmp_path / "hostile-pass"
+    pass_dir.mkdir()
+    with pytest.MonkeyPatch.context() as mp:
+        test_pinned_diff_survives_a_hostile_git_config(pass_dir, mp, fixture_repo)
+
+    fail_dir = tmp_path / "hostile-fail"
+    fail_dir.mkdir()
+    with pytest.MonkeyPatch.context() as mp, pytest.raises(AssertionError):
+        test_pinned_diff_survives_a_hostile_git_config(fail_dir, mp, head_only_repo)
+
+    # `pinned_diff` on `head_only_repo` already fails on its own, for an
+    # unrelated reason. Patching it isolates the bare-diff check below.
+    bare_dir = tmp_path / "hostile-bare"
+    bare_dir.mkdir()
+    frozen = (FIXTURES / "SA-0045" / "diff.patch").read_text()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(recovery, "pinned_diff", lambda *a, **kw: frozen)
+        with pytest.raises(AssertionError):
+            test_pinned_diff_survives_a_hostile_git_config(bare_dir, mp, head_only_repo)
 
 
 # The three lenses every scoring pass below ran, before a fourth lens existed.
