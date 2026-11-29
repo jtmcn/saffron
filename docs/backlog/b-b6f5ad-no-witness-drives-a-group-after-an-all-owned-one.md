@@ -1,11 +1,12 @@
 ---
 id: b-b6f5ad
 title: "No witness drives a follow-up group after an all-owned group, so a `break` in place of `continue` passes"
-status: open
+status: done
+closed: 2026-11-28
 tier: 3
 filed: 2026-11-28
 specs: []
-prs: []
+prs: [1355]
 commits: []
 cites: [§4.2.1]
 related: [b-cc87b1]
@@ -30,3 +31,5 @@ the writer.
 ## Record
 
 - 2026-11-28: filed from the spec loop's run 87.
+- 2026-11-28: done in #1355, by hand. A test drives an unowned group after an
+  all-owned one, and a `break` mutant fails it.
