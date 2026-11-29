@@ -3065,3 +3065,67 @@ def test_no_test_this_spec_owns_still_passes_a_watch():
     ):
         source = (root / name).read_text()
         assert not _identifier_watch_appears(source), name
+
+
+def test_the_label_comment_agrees_with_phasestart_on_what_context_names():
+    """`SA-0436` narrowed `PhaseStart`'s docstring (`events.py:203-205`).
+    It now says only `PLAN:` is the label CONTEXT.md's plan-checkpoint
+    entry names. `SALVAGE:` and `SCOPE:` stay apart by this module's own
+    design instead. The comment above `LineLabel` (`events.py:81-87`)
+    still claimed the wider scope, that CONTEXT.md covers all three
+    together. Read as source text, not `ast`, since comments are not
+    nodes it keeps. The comment must now state the same narrow scope
+    the docstring states. Both must agree with CONTEXT.md's own
+    `_Avoid_` line (`CONTEXT.md:377`), which names only `PLAN`."""
+    from saffron import events
+
+    source = Path(events.__file__).read_text()
+    start = source.index("# The prefix a progress line actually carries")
+    end = source.index("LineLabel = Literal[")
+    comment = " ".join(
+        line.strip().lstrip("#").strip()
+        for line in source[start:end].splitlines()
+        if line.strip()
+    )
+
+    phasestart_doc = PhaseStart.__doc__
+    assert phasestart_doc is not None
+    docstring = " ".join(phasestart_doc.split())
+
+    context_md = (Path(review.__file__).resolve().parents[2] / "CONTEXT.md").read_text()
+    (avoid_line,) = (
+        line
+        for line in context_md.splitlines()
+        if line.startswith('_Avoid_: "the planning phase"')
+    )
+    assert '"PLAN"' in avoid_line
+    assert "SALVAGE" not in avoid_line
+    assert "SCOPE" not in avoid_line
+
+    def sentence_with(text: str, needle: str) -> str:
+        # The one sentence naming `needle`: a pronoun like "that same rule"
+        # defeats a window, so only a sentence boundary names the clause.
+        sentences = re.split(r"(?<=[.!?])\s+", text)
+        (found,) = (s for s in sentences if needle in s)
+        return found
+
+    # Each sentence boundary below, so a swap of which clause governs
+    # `PLAN` and which governs `SALVAGE`/`SCOPE` fails this.
+    for text in (comment, docstring):
+        assert "PLAN" in text
+        assert "SALVAGE" in text
+        assert "SCOPE" in text
+
+        plan_sentence = sentence_with(text, "CONTEXT.md")
+        assert "design" not in plan_sentence
+        assert "module" not in plan_sentence
+
+        design_sentence = sentence_with(text, "stay apart")
+        assert "design" in design_sentence
+        assert "CONTEXT.md" not in design_sentence
+        # A reversal keeps "design" but ties `SALVAGE`/`SCOPE` to the rule too.
+        assert "too" not in design_sentence
+        assert "also" not in design_sentence
+        assert "only" not in design_sentence
+
+    assert "SA-0040" in comment

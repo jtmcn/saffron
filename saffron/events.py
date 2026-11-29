@@ -80,11 +80,11 @@ Phase = Literal["DIAGNOSE", "IMPLEMENT", "GATE", "REPAIR", "REVIEW", "REBUT", "P
 
 # The prefix a progress line actually carries, which is *not* the same set.
 # `PLAN:` and `SALVAGE:` both print from inside IMPLEMENT and `SCOPE:` from
-# inside DIAGNOSE, so labelling them phases would restate in code exactly the
-# conflation CONTEXT.md exists to prevent — it lists "PLAN" on the plan
-# checkpoint's own _Avoid_ line and says the checkpoint is deliberately not a
-# phase. Both fields are carried: the phase for anything grouping by it, the
-# label so `SA-0040` can reproduce the line verbatim.
+# inside DIAGNOSE, so each differs from its own phase name. Only `PLAN:` is the one
+# CONTEXT.md's plan-checkpoint entry names. It lists "PLAN" on its own _Avoid_ line and
+# says the checkpoint is deliberately not a phase. `SALVAGE:` and `SCOPE:` stay apart by
+# this module's own design instead, not by that rule. Both fields are carried: the phase
+# for anything grouping by it, the label so `SA-0040` can reproduce the line verbatim.
 LineLabel = Literal[
     "SCOPE",
     "SCOPE_REVIEW",
