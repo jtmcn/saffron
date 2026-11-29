@@ -2170,6 +2170,47 @@ def test_the_next_spec_id_reads_the_default_branchs_spec_paths(tmp_path):
     assert next_spec_id("SA-0001", specs, None, None, tree=(mirror, bare)) == "SA-0356"
 
 
+def test_owning_specs_whole_word_check_calls_mirrors_word_pattern_not_a_restated_copy(
+    monkeypatch,
+):
+    """`_owning_spec`'s whole-word check is `mirror`'s own `_word_pattern`,
+    the one `unresolved_consumes` and `removed_name_readers` already call,
+    not a restated copy of the same regex (SA-0450)."""
+    from saffron import follow_up
+    from saffron.repos import mirror as mirror_module
+
+    assert follow_up._word_pattern is mirror_module._word_pattern
+    assert not hasattr(follow_up, "_names_as_whole_word")
+
+    calls: list[str] = []
+    real_pattern = follow_up._word_pattern
+
+    def spy(name):
+        calls.append(name)
+        return real_pattern(name)
+
+    monkeypatch.setattr(follow_up, "_word_pattern", spy)
+
+    unretired = [
+        ("SA-0001", ["src/a.py"]),
+        ("SA-00010", ["src/b.py"]),
+    ]
+
+    owner = follow_up._owning_spec(
+        "fixed by SA-0001 for this file", "src/a.py", unretired
+    )
+    assert owner == "SA-0001"
+    assert calls == ["SA-0001"]
+
+    # A longer id sharing SA-0001's own digits is not a whole-word match,
+    # so the loop reads past it to the second, non-matching spec.
+    calls.clear()
+    long_id = "SA-00010"
+    claim = "fixed by " + long_id
+    assert follow_up._owning_spec(claim, "src/a.py", unretired) is None
+    assert calls == ["SA-0001", long_id]
+
+
 def test_a_stack_with_no_layers_writes_nothing_and_raises_nothing(tmp_path):
     from saffron import follow_up
 

@@ -36,7 +36,7 @@ from saffron.intake import RETIRED_DIRNAME
 from saffron.ledger import Ledger
 from saffron.phases import review
 from saffron.qualify import FollowUpGroup, Qualification, Qualified, graded_fields
-from saffron.repos.mirror import changed_files, file_at
+from saffron.repos.mirror import _word_pattern, changed_files, file_at
 from saffron.scheduler import Candidate
 
 # The share of `--budget` a stack batch holds back for the spec writer session (ADR 7).
@@ -153,13 +153,6 @@ def _unretired_specs(
     ]
 
 
-def _names_as_whole_word(claim: str, spec_id: str) -> bool:
-    """Whether `claim` names `spec_id` with no id character on either side,
-    so a longer id sharing `spec_id`'s own digits does not count."""
-    pattern = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(spec_id)}(?![A-Za-z0-9_])")
-    return pattern.search(claim) is not None
-
-
 def _owning_spec(
     claim: str, file: str, unretired: Sequence[tuple[str, list[str]]]
 ) -> str | None:
@@ -171,7 +164,7 @@ def _owning_spec(
     resolves to whichever one `intake.discover_specs` found first.
     """
     for spec_id, touches in unretired:
-        if _names_as_whole_word(claim, spec_id) and any(
+        if _word_pattern(spec_id).search(claim) is not None and any(
             matches(file, touch) for touch in touches
         ):
             return spec_id
