@@ -22,6 +22,13 @@ RUN set -eu; \
     command -v python >/dev/null || ln -s "$(command -v python3)" /usr/local/bin/python; \
     update-ca-certificates
 
+# b-71f95f: git refuses every forge transport, so no test's URL reaches the proxy.
+ENV GIT_ALLOW_PROTOCOL=file
+RUN set -eu; \
+    out=$(git ls-remote https://forge.invalid/r.git 2>&1 || true); \
+    case $out in *"transport 'https' not allowed"*) ;; \
+      *) echo "git did not refuse https: $out" >&2; exit 1 ;; esac
+
 # pip trusts certifi and uv reads only SSL_CERT_FILE (measured), so a CA mounted
 # into /usr/local/share/ca-certificates reaches neither without these.
 ENV PIP_CERT=/etc/ssl/certs/ca-certificates.crt \

@@ -457,3 +457,98 @@ declared wrong versions, each by its own witness.
      row's fixture peak against the new phase's peak, row by row.
 106. A spec whose mutant edits shared code says the kill does not single
      out the new behaviour.
+
+## Spec loop run 86's chains
+
+The chains below ran beside batch 110 and its finish. Each wrong-version count is the spec's own `wrong_versions` total
+at `0fe0d509`. The round summaries come from the delegate's notes and each
+spec's commit log.
+
+## SA-0435 (b-281f0a)
+
+One writer, two reviews, and a final writer round. Each review found one
+blocker. Round 1 found a preserves witness beside a refused one with no
+fixture that mixed them. Round 2 found two refused witnesses that no row
+drove together. The writer found that pytest truncates a long list item in
+its failure text. The spec declares 15 wrong versions.
+
+## SA-0436 (item 43)
+
+One writer, two reviews, and a final writer round. Neither review found a
+blocker. Round 1 found a lambda exemption no witness drove. Round 2 found
+shas that were uniform along their length, so a prefix check passed. The
+spec declares 24 wrong versions.
+
+## SA-0437 (b-ef8543)
+
+One writer, two reviews, and a final writer round. Round 1 found one blocker,
+which led to a redesign away from `warnings.warn`. Round 2 found that the
+`dead` gate could not see the new reader outside its roots. The operator
+approved a deadcode allow line, as for `SA-0415`. The spec declares 17 wrong
+versions.
+
+## SA-0438 (b-910cef)
+
+One writer and three reviews. Round 1 found one blocker, a layer above the
+stack base. Round 2 found two, a stack base that is no layer and the parent's
+own pull request. A final round closed both. After `SA-0429` merged, five
+citations moved and needed a refresh as #1338. The spec declares 18 wrong
+versions.
+
+## SA-0440 (b-cc87b1)
+
+One writer, two reviews, and a final writer round. Neither review found a
+blocker. The concerns were "queued" read against §4.2.1, undriven members,
+and an ADR 7 amendment. The spec declares 16 wrong versions.
+
+## SA-0442 (b-d9ed45)
+
+One writer, two reviews, and a final writer round. Round 1 found one blocker,
+a holder text that named the wrong caller. Round 2 found three witness
+concerns. The writer replaced a runtime `ls` check with the lock, on measured
+evidence. The spec declares 29 wrong versions.
+
+## SA-0443 (b-71f95f)
+
+One writer and two reviews, neither with a blocker. The commit log shows
+one revision. The writer measured the CONNECT caller by replay. A
+cell-marked probe of the base image's git stays with the operator. The spec
+declares 9 wrong versions.
+
+## SA-0444 (b-055fa3), written as SA-0441
+
+One writer, two reviews, and a final writer round. Round 1 found one blocker,
+the hostile witness's `diff --git` assertion. Round 2 found two, a non-alphabet
+character mid-bundle and a stale CI comment. `driver.py check` blocked the
+size, and the operator overrode it. Finish 110's follow-up took `SA-0441`, so
+the spec moved to `SA-0444`. The spec declares 23 wrong versions.
+
+## SA-0445 (b-298b1c) and SA-0446 (b-216235)
+
+The first writers for both items stopped before drafting, because each needed
+`saffron/cli.py` while `SA-0429` held it. Once `SA-0429` merged, two writers
+ran in parallel, and `SA-0446` stacked on `SA-0445`.
+
+- `SA-0445`: two reviews, no blocker. Round 1 found an absolute host path in a
+  record fact, an undriven rate-limited position, and an unnamed third-turn
+  route. Round 2 found the raised rejected window undriven. 26 wrong versions.
+  The writer found the item's premise partly stale: the review text was whole
+  in the event log. Merged as #1339. Its edit mutant could not be pushed from
+  `main`, because `saffron mutant` counts the fixed text at HEAD.
+- `SA-0446`: two reviews, no blocker. Round 1 found prompt sentences in Python
+  strings that dodged the prompt-is-a-file rule, the word "clone", two undriven
+  seed commits and an unasserted order. Round 2 found a `TypeError` from mixed
+  keys. 28 wrong versions. Merged as #1340.
+
+## What run 86's chains add
+
+107. A spec that names a count of a test's failure text checks pytest's
+     truncation of long list items first.
+108. A witness that compares shas uses values that differ along their whole
+     length.
+109. A spec whose new reader sits outside the `dead` gate's roots names the
+     allow line in its first draft.
+110. A spec cut while another touches its cited files refreshes its
+     citations before its cell, once that sibling merges.
+111. A spec takes its id only once its pull request holds it, and a finish
+     reads open spec pull requests before it mints.

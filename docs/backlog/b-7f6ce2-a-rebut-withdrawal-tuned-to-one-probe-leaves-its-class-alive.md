@@ -41,3 +41,14 @@ stays unless every sibling also fails the witness.
   host cannot name the siblings, and a model must. That is the shape of
   b-f06097. The item's "every sibling also fails the witness" also waits on
   the operator's witness-rule question from run 76.
+- 2026-11-28: recurred twice in the spec loop's run 87, on `SA-0449`
+  (#1351) and `SA-0450` (#1352). REBUT reran each host-filed blocker's one
+  edit, the tuned witness failed it, and the adequacy lens withdrew it
+  (`~/.saffron/batches/v0/SA-0449/rebuttal.json`, and `SA-0450`'s). The
+  pull request seats then found another build of a declared wrong version
+  that passed the witness. The seats name `SA-0449`'s wrong version 4 and
+  `SA-0450`'s wrong version 3. Each fix is a `review(...)` commit on its
+  pull request. Here the siblings are declared wrong versions, not claim
+  prose, so the host holds their text. At REVIEW the host expressed
+  `SA-0450`'s version 3 once and the witness killed that one edit
+  (`wrong-versions.json`).

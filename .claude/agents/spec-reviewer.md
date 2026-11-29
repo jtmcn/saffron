@@ -148,7 +148,7 @@ trivial.
    If it is false and a criterion depends on it, it is a blocker; otherwise a
    concern. A claim about a tool's behaviour, such as git's output, holds only
    where it was measured. The cell runs the `tests` gate with its image's
-   tools (git 2.39.5 in `saffron/cell-base:python` on 2026-09-18). The host
+   tools (git 2.47.3 in `saffron/cell-base:python`, measured for `SA-0432`). The host
    runs its own. Say where the spec measured it.
 
    Every symbol the spec names must exist at `base`, such as a helper it tells

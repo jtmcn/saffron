@@ -33,6 +33,7 @@ from saffron.events import (
     EventLog,
     GateResult,
     GateStatus,
+    LineLabel,
     Phase,
     PhaseStart,
     Preflight,
@@ -1531,9 +1532,9 @@ def test_the_table_did_not_quietly_lose_a_row():
     `SA-0085`, `SA-0125` and `SA-0126` each moved this count. `SA-0133`
     and `SA-0186` each move it again, by two. `SA-0203` moves it again,
     by one. `SA-0235` moves it again, by one. `SA-0278` and `SA-0341`
-    each move it again, by one. `SA-0368` moves it again, by one."""
-    assert len(FAMILIES) == 74
-    assert len({f.prefix for f in FAMILIES}) == 74
+    each move it again, by one. `SA-0368` and `SA-0436` each move it again, by one."""
+    assert len(FAMILIES) == 75
+    assert len({f.prefix for f in FAMILIES}) == 75
 
 
 def test_the_duplicated_agent_renderer_still_matches_its_original():
@@ -2091,11 +2092,25 @@ def test_an_agent_detail_is_stripped_and_clipped():
 
 
 def test_findings_name_what_the_table_could_not_type():
-    """The one call-site shape `FAMILIES` refused to force into a
-    `message: str` is named, not silently dropped."""
-    assert len(FINDINGS) == 1
+    """Any call-site shape `FAMILIES` refuses to force into a `message: str`
+    is named, not silently dropped. `SA-0436` folded the one entry this
+    held into `LineLabel`, so today it holds none."""
+    assert FINDINGS == ()
     for prefix, where, note in FINDINGS:
         assert prefix and where and note
+
+
+def test_the_re_verify_line_is_a_typed_row_and_no_finding_is_left():
+    """`SA-0436`: the one shape `FINDINGS` named now fits `LineLabel`."""
+    assert "re-verify" in typing.get_args(LineLabel)
+    rows = [
+        f
+        for f in FAMILIES
+        if f.kind is PhaseStart and f.where == "phases/package.py:reverify"
+    ]
+    assert len(rows) == 1
+    assert rows[0].prefix == "re-verify:"
+    assert FINDINGS == ()
 
 
 # --- The fixture's normaliser -----------------------------------------------
@@ -3050,3 +3065,62 @@ def test_no_test_this_spec_owns_still_passes_a_watch():
     ):
         source = (root / name).read_text()
         assert not _identifier_watch_appears(source), name
+
+
+def test_the_label_comment_agrees_with_phasestart_on_what_context_names():
+    """The comment above `LineLabel` and `PhaseStart`'s docstring name the
+    same labels as differing from their phase, and the same one label as
+    CONTEXT.md's. That label is the one CONTEXT.md's `_Avoid_` line quotes.
+    The rest stay apart by design, never by that rule. Read as source text,
+    since `ast` keeps no comments."""
+    from saffron import events
+
+    source = Path(events.__file__).read_text()
+    start = source.index("# The prefix a progress line actually carries")
+    end = source.index("LineLabel = Literal[")
+    comment = " ".join(
+        line.strip().lstrip("#").strip()
+        for line in source[start:end].splitlines()
+        if line.strip()
+    )
+
+    phasestart_doc = PhaseStart.__doc__
+    assert phasestart_doc is not None
+    docstring = " ".join(phasestart_doc.split())
+
+    root = Path(events.__file__).resolve().parents[1]
+    context_md = (root / "CONTEXT.md").read_text()
+    (avoid_line,) = (
+        line
+        for line in context_md.splitlines()
+        if line.startswith('_Avoid_: "the planning phase"')
+    )
+    context_labels = {
+        label for label in ("PLAN", "SALVAGE", "SCOPE") if f'"{label}"' in avoid_line
+    }
+    assert context_labels == {"PLAN"}
+
+    def sentence_with(text: str, needle: str) -> str:
+        sentences = [s for s in re.split(r"(?<=[.!?])\s+", text) if needle in s]
+        assert len(sentences) == 1, (needle, text)
+        return sentences[0]
+
+    def labels(sentence: str) -> set[str]:
+        return set(re.findall(r"`([A-Za-z_-]+):`", sentence))
+
+    differing = []
+    for text in (comment, docstring):
+        differing.append(labels(sentence_with(text, "differ")))
+
+        plan_sentence = sentence_with(text, "CONTEXT.md")
+        assert plan_sentence.startswith("Only "), plan_sentence
+        assert labels(plan_sentence) == context_labels, plan_sentence
+
+        design_sentence = sentence_with(text, "stay apart")
+        assert "design" in design_sentence
+        assert "rule" not in design_sentence.replace("not by that rule", "")
+        assert "CONTEXT" not in design_sentence
+
+    assert differing[0] == differing[1]
+    assert differing[0] >= {"PLAN", "SALVAGE", "SCOPE"}
+    assert "SA-0040" in comment

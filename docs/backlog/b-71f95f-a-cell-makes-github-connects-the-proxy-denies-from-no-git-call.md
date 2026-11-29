@@ -1,11 +1,12 @@
 ---
 id: b-71f95f
 title: "git in a cell makes CONNECTs to github.com that the proxy denies, when code under test pushes or fetches with no guard"
-status: open
+status: done
+closed: 2026-11-28
 tier: 2
 filed: 2026-11-06
 specs: [SA-0334, SA-0335, SA-0443]
-prs: []
+prs: [1347, 1349]
 commits: []
 cites: [§2]
 related: []
@@ -42,3 +43,8 @@ cell's own runs make none to the forge.
 - 2026-11-27: `SA-0334`'s teardown holds 7 denials, under the cap of 10,
   not 14. The first "done" clause stays undone. The proxy sees the cell's
   address and port, and the cell chooses the `User-Agent`.
+- 2026-11-28: done in #1347 (`SA-0443`), from the spec loop's run 87, and
+  #1349 (`SA-0447`) hardened its witness. The cell image declares
+  `GIT_ALLOW_PROTOCOL`, so git refuses a forge transport before any CONNECT.
+  The first clause of Done is dropped as unreachable. The proxy sees no
+  process, and the cell chooses its `User-Agent`.

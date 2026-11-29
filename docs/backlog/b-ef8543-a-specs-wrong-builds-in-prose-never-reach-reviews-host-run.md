@@ -1,11 +1,12 @@
 ---
 id: b-ef8543
 title: A spec's wrong builds in prose never reach REVIEW's host run
-status: partial
+status: done
+closed: 2026-11-28
 tier: 2
 filed: 2026-09-29
 specs: [SA-0151, SA-0152, SA-0167, SA-0437]
-prs: [597, 627, 635, 637]
+prs: [597, 627, 635, 637, 1346, 1350]
 commits: []
 cites: []
 related: [b-7e69d0]
@@ -42,3 +43,8 @@ a criterion declares no `wrong_versions:`.
 - 2026-10-03: `SA-0152` declares 18 wrong builds now (#649), and its cell
   expressed all 18. No queued spec lists its builds in prose. The warning
   this item asks for is still unbuilt.
+- 2026-11-28: done in #1346 (`SA-0437`), from the spec loop's run 87.
+  `intake.prose_wrong_version_lines` names each criterion that declares no
+  `wrong_versions` when the notes list wrong versions in prose. `driver.py
+  check` prints each line as a concern. #1350 (`SA-0448`) narrowed the
+  search to the notes section.

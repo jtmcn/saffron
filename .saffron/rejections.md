@@ -3375,3 +3375,68 @@ critic's own, so they have no line.
 - `SA-0425` (#1315): two comments wrote a bare "stage" and "pool", which
   `CONTEXT.md` lists to avoid. **Bucket 1**. **Landed:** a review commit on
   #1315, and a record line on item 174 for the gate.
+
+## 2026-11-27, spec loop run 86 (#1327, #1336, #1337, #1333)
+
+- `SA-0429` (#1327): a test helper restated `_seed_task`. **Bucket 3**.
+  **Landed:** a review commit on #1327.
+- `SA-0429` (#1327): the repeat adopt the witness called red was a decline,
+  not a red re-gate. **Bucket 3**. **Landed:** a review commit on #1327.
+- `SA-0429` (#1327): two comments went stale beside the change. **Bucket 2**.
+  **Landed:** a review commit on #1327.
+- `SA-0431` (#1336): the raised pair's summary line was pinned only by
+  substring. **Bucket 3**. **Landed:** a review commit on #1336.
+- `SA-0431` (#1336): five docstrings still said only anchored concerns are
+  answered. **Bucket 2**. **Landed:** a review commit on #1336.
+- `SA-0431` (#1336): REBUT left a test file unformatted, so the cell ended red
+  on format alone. **Bucket 1**. **Landed:** a review commit on #1336, and a
+  record line on b-0bd346 for the repair turn.
+- `SA-0432` (#1337): seven probe gaps, among them a keepalive witness that drove
+  one push and an interrupt witness that let a live ssh pass. **Bucket 3**.
+  **Landed:** a review commit on #1337.
+- `SA-0432` (#1337): the stall witness never read that a refusal reached ssh.
+  **Bucket 3**. **Landed:** a review commit on #1337.
+- `SA-0432` (#1337): the keepalive members never read that their own stand-in
+  ran. **Bucket 3**. **Landed:** a review commit on #1337.
+- `SA-0441` (#1333): the preserve witness never drove a state outside the kept
+  set or an empty url. **Bucket 3**. **Landed:** a review commit on #1333.
+- `SA-0441` (#1333): a docstring cited `cli.py` by line. **Bucket 2**.
+  **Landed:** a review commit on #1333.
+
+## 2026-11-28, spec loop run 87 (#1341 to #1352)
+
+- `SA-0438` (#1348): the stack witness never drove an edited parent, and the
+  cross-batch hop keyed on a task id a later push replaces. **Bucket 3**.
+  **Landed:** by-hand commits on #1348.
+- `SA-0438` (#1348): a fixture named a spec `TE-OTHER`, which fails the id
+  pattern. **Bucket 1**. **Open:** b-9fef65.
+- `SA-0440` (#1341): the owned-claim witness never read the writer's prompt.
+  **Bucket 3**. **Landed:** a review commit on #1341.
+- `SA-0440` (#1341): a docstring and a test comment misnamed what each check
+  narrows. **Bucket 2**. **Landed:** a review commit on #1341.
+- `SA-0442` (#1342): the held cases caught only `Exception`, and the tests
+  restated the lock suite's helpers. **Bucket 3**. **Landed:** a review commit
+  on #1342.
+- `SA-0435` (#1344): the witnesses matched messages with `match=`, which reads
+  the assertion rewrite too. **Bucket 3**. **Landed:** a review commit on #1344.
+- `SA-0436` (#1345): the scan witness had no positive case. **Bucket 3**.
+  **Landed:** a review commit on #1345.
+- `SA-0443` (#1347): the forge witness had no positive pass with the guard
+  unset. **Bucket 3**. **Landed:** a review commit on #1347.
+- `SA-0443` (#1347): a Dockerfile comment ran past two lines. **Bucket 2**.
+  **Landed:** a review commit on #1347.
+- `SA-0447` (#1349): the witness never ran the forge test's own calls under a
+  forced dubious ownership. **Bucket 3**. **Landed:** a review commit on #1349.
+- `SA-0447` (#1349): a docstring named an assertion the test lacks. **Bucket 2**.
+  **Landed:** a review commit on #1349.
+- `SA-0448` (#1350): no witness put a section after the notes, so a section
+  running to the body's end passed. **Bucket 3**. **Landed:** a review commit
+  on #1350.
+- `SA-0449` (#1351): the witness never compared the comment with the
+  docstring, so the spec's own fourth wrong version passed. **Bucket 3**.
+  **Landed:** a review commit on #1351.
+- `SA-0449` (#1351): the comment left out `re-verify:`, which the docstring
+  names. **Bucket 2**. **Landed:** a review commit on #1351.
+- `SA-0450` (#1352): the witness passed a build that decides with its own regex
+  beside the imported one, the spec's third wrong version. **Bucket 3**.
+  **Landed:** a review commit on #1352.

@@ -1,11 +1,11 @@
 ---
 id: b-cc87b1
 title: The end review's writer drafts a follow-up that a queued spec already owns, and leaves its origin item's `specs:` stale
-status: open
+status: partial
 tier: 2
 filed: 2026-10-23
 specs: [SA-0440]
-prs: [939]
+prs: [939, 1341]
 commits: []
 cites: [§4.2.1]
 related: [b-703e64, b-fe82d9, b-589cf6]
@@ -34,3 +34,7 @@ commit.
 ## Record
 
 - 2026-10-23: filed from the spec loop's run 46.
+- 2026-11-28: partial in #1341 (`SA-0440`), from the spec loop's run 87.
+  Qualification pools a finding whose claim names an unretired spec that
+  touches its file. Left: a drafted follow-up still leaves its origin item's
+  `specs:` list stale, since core cannot write this repo's backlog.

@@ -1,11 +1,12 @@
 ---
 id: b-27bacc
 title: "A stack batch's follow-up is pooled for declaring a `depends_on`, so the writer's spend buys no spec"
-status: open
+status: done
+closed: 2026-11-27
 tier: 2
 filed: 2026-10-10
-specs: []
-prs: []
+specs: [SA-0381]
+prs: [1183]
 commits: []
 cites: []
 related: [b-8a0c9a, b-25f2b2]
@@ -47,3 +48,7 @@ The batch's `follow_ups` list came back empty.
 - 2026-10-19: recurred in the spec loop's run 44, batch 38. The writer drafted thirteen follow-ups, and twelve were pooled. Eight declared a `depends_on` entry. Three named a mutant whose text the spec body also held. One declared type `test`. The one admitted became `SA-0296` (#915).
 - 2026-10-30: recurred in the spec loop's run 50, finish 61. The writer drafted one follow-up, for the end review's one concern. It declared a `depends_on` entry and was pooled.
 - 2026-11-09: recurred in the spec loop's run 56, finish 73. Of seventeen findings, eleven were pooled for a `depends_on` entry and one for a red suite. Two were unverified because their cited line moved, and three became follow-ups.
+- 2026-11-27: closed as done by `SA-0381` (#1183), checked at `0fe0d509` in the
+  spec loop's run 86. `write_follow_ups` cuts a draft's `depends_on` lines, and
+  `_pool` names each pooled draft's rule in the log (`saffron/follow_up.py:321-322`).
+  `tests/test_follow_up.py:2560` mints a draft that declared one.

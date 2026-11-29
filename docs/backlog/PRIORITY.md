@@ -83,27 +83,10 @@ back, and re-verification went red.
 
 ### Tier 2 — the morning after
 
-**Placed 2026-11-23**, from `SA-0429`'s spec chain: **b-f7db70**. A kept
-`ORPHANED` task is resumed past its adopted pull request, and a green cell
-force-pushes over the by-hand head.
-
-**Placed 2026-11-07**, in grooming, from three open items no tier named:
-~~**b-a714d2**~~, **b-d9ed45**, then ~~**b-2bc0d5**~~. A second batch stamps a live
-task `ORPHANED`, because nothing holds one batch at a time. A second run of one
-spec removes the first run's container. Cell images and the build cache are
-never reclaimed, and one host's free disk fell to 16 GB. The first two stand
-between ADR 10's sequence and two cells on one host.
-
-**Placed 2026-11-06**, from the spec loop's run 54: ~~**b-fe3488**~~, ~~**b-ffb930**~~,
-~~**b-0add4c**~~, then **b-71f95f**. A stack batch starts an order its budget
-cannot run. The follow-up writer's first draft never parses. The record's
-git calls can prompt and drop git's reason. A cell makes CONNECTs no git
-call explains.
-
 **Placed 2026-10-17**, from the spec loop's run 43: **b-3a79a0**. The loop's
 driver orders a stack by `depends_on`, not by the stack base a batch built.
 
-**Placed 2026-10-19**, from the spec loop's run 44: **b-619b7d**, **b-71e2df**,
+**Placed 2026-10-19**, from the spec loop's run 44: ~~**b-619b7d**~~, **b-71e2df**,
 ~~**b-32b3db**~~, ~~**b-3a3081**~~, then ~~**b-80cc6e**~~. An adopted task keeps its
 failed state, so its children stay refused. A spec named a module its own
 `forbidden` list made impossible. A multi-line constant derives no mutant.
@@ -116,9 +99,9 @@ First **170**, then **b-2e0b97**, then **108** and ~~**b-ca3bc6**~~. Then
 ~~**b-0569f7**~~, **b-da550a** and last **b-a9ec4b**.
 
 **From the operator visibility plan and the spec loop's runs 5 to 10**, in
-this order: **43**, **66**, ~~**67**~~, **98**, ~~**157**~~, ~~**172**~~, **b-eac388**,
+this order: ~~**43**~~, **66**, ~~**67**~~, **98**, ~~**157**~~, ~~**172**~~, **b-eac388**,
 ~~**b-bc54d1**~~, ~~**b-63ac52**~~, **b-952c34**, ~~**b-60d804**~~,
-**b-281f0a** and **b-7d3810**. Then **160**, which is what
+~~**b-281f0a**~~ and **b-7d3810**. Then **160**, which is what
 item 141's close left. The Gate-only cell's suite is in a file because the
 ledger has no owner column that fits it.
 
@@ -164,10 +147,6 @@ measured estimate, and the other takes a `drop` per spec to scope a loop.
 **Placed 2026-09-28**, by hand: **b-12ffc3**. `cell_down` deletes the cell's
 session transcript, so a strange PR shows what the agent did but not what it read.
 
-**Placed 2026-09-29**, from the spec loop's run 22: ~~**b-7a70fd**~~, then
-**b-ef8543**. Four tests fail in every cell, and subtraction hides them. A
-spec's wrong builds listed in prose reach no host run.
-
 **Placed 2026-10-01**, from the spec loop's run 24: **b-426db4**,
 ~~**b-8d654b**~~, then ~~**b-3d2aa1**~~. A Problem-item obligation no
 criterion drove was dropped. The
@@ -191,18 +170,13 @@ grooming, since both named that gap.
 longer retires a spec, so the delegate retires each one and closes its item
 by hand. A step the repo declares would let the finish do both.
 
-**Placed 2026-10-09**, from the spec loop's run 32: **b-910cef**,
+**Placed 2026-10-09**, from the spec loop's run 32: ~~**b-910cef**~~,
 ~~**b-a33889**~~, **b-180f9f**, ~~**b-8a0c9a**~~, ~~**b-5abe53**~~, **b-f10412**, then
 ~~**b-25f2b2**~~. The queue refuses every child of an open stack. A mint or a
 revision that meets a cell runtime failure still misses its layer. A
 resumed row keeps a stale merged head. The end review grades heads from
 before the review commits. A `run` route prints nothing. The driver's
 `stack` misreads a stack batch's chain, and its `record` refuses a follow-up.
-
-**Placed 2026-10-10**, from the spec loop's run 33: ~~**b-c9a913**~~, then
-**b-27bacc**. A criterion probe is judged against its declared witness
-alone, so a blocker another test kills stands after REBUT. A stack batch's
-follow-ups are pooled for their own `depends_on`.
 
 **Placed 2026-10-11**, from the spec loop's run 34: **b-f7a591**,
 ~~**b-d0fed8**~~, **b-2f4746**, then ~~**b-e7b6a2**~~. A lens that errors drops the
@@ -230,9 +204,6 @@ every cell.
 **Placed 2026-10-23**, from `SA-0312`'s spec review: **b-e39286**. A
 deferred finish exempts the stack base's branch but none on its chain.
 
-**Placed 2026-10-27**, from writing `SA-0326`: **b-bc8343**, by hand after
-`SA-0326` merges. `CONTEXT.md` names no review commit and no commit review.
-
 **Placed 2026-10-29**, from the spec loop's run 50: **b-298b1c**,
 **b-8826cf**, ~~**b-323c97**~~ and ~~**b-0bd8c9**~~. A spec review's lost findings
 skip a layer. A rebuttal's suppression ends a green task. An adopted task
@@ -253,20 +224,25 @@ wrong spec at 20 sites.
 **Placed 2026-11-17**, from the spec loop's run 78: **b-90c8fa**. A spec id
 a writer takes is not reserved, so a batch's follow-up minted it twice.
 
-**Placed 2026-11-20**, from the spec loop's run 81: **b-c2f264**. The
-`witness` gate counts a wrong version killed only by an exception as caught.
-
 **Placed 2026-11-21**, from the spec loop's run 82: **b-216235**. A
 batch's spec review revises a spec over a mutant its clone cannot see.
 
 **Placed 2026-11-21**, with `SA-0421`: **b-394871**. Print-only emitters
 and tokenless session logs still print the cell's token.
 
-**Placed 2026-11-22**, from the spec loop's run 82: **b-65eb8f**. A record
-push has no time limit, so a stalled ssh push held a batch for hours.
-
 **Placed 2026-11-22**, from the spec loop's run 82: **b-53354f**. REBUT
 ends a task unjudged on one API error, with no retry.
+
+**Placed 2026-11-27**, from the spec loop's run 86: **b-bad3b0**, **b-63e07a**,
+**b-0127fb**, **b-e93bf0**, **b-b6b5c5** and **b-f4de7d**. A kept `ORPHANED`
+row never reaches `MERGED`. A policy merged mid-batch broke PACKAGE. A stack
+batch's exempt set misses the base's lower layers. A held lock counts as an
+abort. The pool walk reads a refused name as a held /24. The cell runtime
+wedges until a reboot.
+
+**Placed 2026-11-28**, from the spec loop's run 87: **b-4377fa**. `saffron
+adopt` refuses a `REVIEW_INCOMPLETE` task, so a by-hand pull request for it
+stays unnamed.
 
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**36**~~, ~~**37**~~, ~~**38**~~, ~~**48**~~, ~~**52**~~, ~~**60**~~, ~~**72**~~, ~~**103**~~, ~~**104**~~, ~~**113**~~, ~~**135**~~, ~~**138**~~, ~~**142**~~, ~~**144**~~, ~~**146**~~, ~~**147**~~, ~~**148**~~, ~~**149**~~, ~~**152**~~, ~~**153**~~.
@@ -275,7 +251,7 @@ ends a task unjudged on one API error, with no retry.
 - ~~**b-b0cd68**~~, ~~**b-bff670**~~, ~~**b-c375d6**~~, ~~**b-e0cd57**~~, ~~**b-2e7c4d**~~, ~~**b-38d45f**~~, ~~**b-47659f**~~, ~~**b-66d1c3**~~, ~~**b-78ccc7**~~, ~~**b-00534f**~~, ~~**b-209696**~~, ~~**b-23a149**~~, ~~**b-60ff2e**~~, ~~**b-970f53**~~, ~~**b-c94a2f**~~, ~~**b-0a08bf**~~, ~~**b-2247dd**~~, ~~**b-4e1b6d**~~, ~~**b-708c8a**~~, ~~**b-8e30bd**~~.
 - ~~**b-a1d649**~~, ~~**b-e0e1cf**~~, ~~**b-5df2a7**~~, ~~**b-cf50dc**~~, ~~**b-52e670**~~, ~~**b-e9153f**~~, ~~**b-9efbe2**~~, ~~**b-f5ceaf**~~, ~~**b-cd1566**~~, ~~**b-bba47a**~~, ~~**b-d31930**~~, ~~**b-2da959**~~, ~~**b-f73cd0**~~, ~~**b-998bb7**~~, ~~**b-781ea4**~~, ~~**b-a68b24**~~, ~~**b-009d51**~~, ~~**b-1b05be**~~, ~~**b-b9365d**~~, ~~**b-8e12c1**~~.
 - ~~**b-549012**~~, ~~**b-719346**~~, ~~**b-e0044f**~~, ~~**b-e9dd4c**~~, ~~**b-3cf039**~~, ~~**b-7c118b**~~, ~~**b-c5da95**~~, ~~**b-31e3c8**~~, ~~**b-3df181**~~, ~~**b-879e72**~~, ~~**b-c7858c**~~, ~~**b-cbb6e7**~~, ~~**b-d1c277**~~, ~~**b-c12d39**~~, ~~**b-16c819**~~, ~~**b-96508a**~~, ~~**b-1b5747**~~, ~~**b-d9a027**~~, ~~**b-c7fd81**~~, ~~**b-0f5493**~~.
-- ~~**b-18fa39**~~.
+- ~~**b-18fa39**~~, ~~**b-27bacc**~~, ~~**b-c9a913**~~, ~~**b-c2f264**~~, ~~**b-65eb8f**~~, ~~**b-f7db70**~~, ~~**b-7a70fd**~~, ~~**b-ef8543**~~, ~~**b-2bc0d5**~~, ~~**b-a714d2**~~, ~~**b-d9ed45**~~, ~~**b-bc8343**~~, ~~**b-0add4c**~~, ~~**b-71f95f**~~, ~~**b-fe3488**~~, ~~**b-ffb930**~~.
 - Closed as wontfix: **b-8d5e55**, **b-593d50**.
 
 ### Tier 3 — real, not urgent
@@ -541,15 +517,28 @@ risk — not, as an earlier draft of this note said, that `.gitignore` in
 `integrity.gate_config` already routes the edit to a person. That is the
 *tracked* half only: a `.gitignore` naming itself reaches no diff at all.
 
-**What this ordering costs, recounted on 2026-11-24.** Tier 1 holds 7 open
-items, tier 2 holds 63 and tier 3 holds 145. So tier 3 holds 67% of the
+**What this ordering costs, recounted on 2026-11-28.** Tier 1 holds 7 open
+items, tier 2 holds 58 and tier 3 holds 156. So tier 3 holds 71% of the
 backlog. That is the deliberate consequence of ranking by the milestone rather
-than by what is nearest to hand. 24 of the 215 open items are outside a cell,
+than by what is nearest to hand. 27 of the 221 open items are outside a cell,
 since a cell cannot reach their files.
 
 **Placed 2026-11-04**, from the spec loop's run 53: **b-8c6696**, ~~**b-a19ffd**~~
 and **b-9bb8b7**. A spec missed the fixtures that pin the plan's sha. §5.3's
 `plan.json` lacks the estimate fields. Two resolvers copy one landedness rule.
+
+**Placed 2026-11-27**, from the spec loop's run 86: **b-6c3672**, **b-6b6127**
+and **b-69f30d**. The driver's raised-kill pattern is not the policy's.
+`check` prices a fixed generated file at the median overrun. A comment misses
+a reader of `STALE_PUSH_STATES`.
+
+**Placed 2026-11-28**, from the spec loop's run 87: **b-03a5c6**, **b-296f38**,
+**b-5a7610**, **b-9fef65**, **b-5085c4**, **b-b6f5ad**, **b-28a499** and
+**b-108438**.
+`saffron mutant` counts a find at HEAD. The follow-up writer cites
+`/dev/null`. ADR 7 names a stack's layers as uncovered. Two scheduler tests
+write ids intake refuses. The lock root lives in `task.py`. No witness drives
+a group after an all-owned one. No branch carries a follow-up's spec. A stale unprefixed base image shadows the fresh build.
 
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**14**~~, ~~**19**~~, ~~**22**~~, ~~**23**~~, ~~**56**~~, ~~**62**~~, ~~**64**~~, ~~**65**~~, ~~**68**~~, ~~**86**~~, ~~**87**~~, ~~**91**~~, ~~**99**~~, ~~**105**~~, ~~**106**~~, ~~**107**~~, ~~**110**~~, ~~**111**~~, ~~**123**~~, ~~**124**~~.

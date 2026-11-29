@@ -1,11 +1,12 @@
 ---
 id: b-d9ed45
 title: Nothing stops one spec running in two cells at once, and the second removes the first one's container and volumes
-status: partial
+status: done
+closed: 2026-11-28
 tier: 2
 filed: 2026-10-11
 specs: [SA-0422, SA-0442]
-prs: [1090, 1299]
+prs: [1090, 1299, 1342]
 commits: []
 cites: [§5.1]
 related: [b-ca3bc6, b-a714d2]
@@ -56,3 +57,9 @@ second start refuses.
   runtime check for a live container was weighed and set aside: a SIGKILLed
   holder's container still lists as `running` (measured, apple/container
   1.7.1).
+- 2026-11-28: done in #1342 (`SA-0442`), from the spec loop's run 87.
+  `regate`, qualification, the end review's layer cell and `saffron
+  package` each take the spec id's lock before their first runtime call.
+  Two names stay unlocked across homes, by that spec's Out of scope:
+  `saffron-regate-probe-<task id>` and `saffron-pkg-<label>-<sha>`.
+  b-e93bf0 holds the stack batch's abort count.

@@ -1,11 +1,12 @@
 ---
 id: b-910cef
 title: "The queue's open pull request refusal blocks every child of an open stack, so a second batch cannot run"
-status: open
+status: done
+closed: 2026-11-28
 tier: 2
 filed: 2026-10-09
 specs: [SA-0438]
-prs: [780]
+prs: [780, 1348]
 commits: []
 cites: [§4.2.1]
 related: [b-e0e1cf, b-883f74, b-0bd8c9]
@@ -40,3 +41,6 @@ an open three-layer stack whose `touches` overlap the bottom layer.
   A `--stack` batch refused `SA-0327` for overlapping #990, the top layer of
   an open stack it would be cut from. The operator merged the stack first.
   b-0bd8c9 closed in grooming as a second sighting of this item.
+- 2026-11-28: done in #1348 (`SA-0438`), from the spec loop's run 87. The
+  queue exempts a parent's lower layers by its recorded stack chain. The
+  stack batch's own exempt set keeps the gap, which b-0127fb holds.

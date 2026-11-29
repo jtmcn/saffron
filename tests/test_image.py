@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import http.server
+import os
+import re
+import shlex
 import subprocess
+import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -8,6 +14,27 @@ import pytest
 from saffron.cell import runtime
 from saffron.phases import implement
 from saffron.repos import image
+
+
+def _dockerfile_env_pairs(text: str) -> dict[str, str]:
+    """Every `ENV` instruction's declared pairs in a Dockerfile's text.
+
+    Continuation lines are joined first. Only a line whose first token is
+    `ENV` is split. Another instruction can hold an apostrophe a shell
+    splitter refuses.
+    """
+    joined = re.sub(r"\\\n\s*", " ", text)
+    pairs: dict[str, str] = {}
+    for line in joined.splitlines():
+        stripped = line.strip()
+        # Dockerfile instructions are case-insensitive.
+        if not re.match(r"(?i)ENV\s", stripped):
+            continue
+        for token in shlex.split(stripped[len("ENV ") :]):
+            key, sep, value = token.partition("=")
+            if sep:
+                pairs[key] = value
+    return pairs
 
 
 def test_build_argv_names_the_dockerfile_and_tag(tmp_path):
@@ -26,6 +53,290 @@ def test_base_image_has_git_and_the_agent_runtime():
         image.BASE_TAG, ["python", "-c", "import claude_agent_sdk"]
     )
     assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.cell
+def test_the_base_image_s_git_refuses_https_before_opening_a_connection():
+    """A live container from the base image, no wrapper: `run_ephemeral` keeps no capability, and
+    `/opt/saffron/unprivileged`'s `setpriv` then exits 127 (b-71f95f)."""
+    done = runtime.run_ephemeral(
+        image.BASE_TAG,
+        ["sh", "-c", "cd /tmp && git ls-remote https://forge.invalid/r.git"],
+    )
+    assert done.returncode != 0
+    assert "transport 'https' not allowed" in done.stderr
+
+
+def _recording_proxy() -> tuple[http.server.ThreadingHTTPServer, list[str]]:
+    """A listener standing in for the cell's proxy: it records every request line
+    it is asked and refuses it, exactly where the real proxy's CONNECT
+    denial would otherwise land (b-71f95f)."""
+    requests: list[str] = []
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_CONNECT(self) -> None:
+            requests.append(self.requestline)
+            self.send_response(403)
+            self.end_headers()
+
+        do_GET = do_CONNECT
+        do_POST = do_CONNECT
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    return server, requests
+
+
+_FORGE_URLS = [
+    ("https://forge.invalid/r.git", "https"),
+    ("http://forge.invalid/r.git", "http"),
+    ("ssh://git@forge.invalid/r.git", "ssh"),
+    ("git@forge.invalid:r.git", "ssh"),
+    ("git://forge.invalid/r.git", "git"),
+]
+
+
+def _isolated_git_env(tmp_path: Path) -> dict[str, str]:
+    """A git environment scoped to `tmp_path`: `GIT_*` and `*_PROXY` names
+    stripped, `HOME` pinned inside `tmp_path`, and every fresh path a call
+    opens from a different process allowed as a safe directory. Otherwise a
+    host whose git treats one as foreign meets `fatal: detected dubious
+    ownership` on the first call that opens it (measured under
+    `GIT_TEST_ASSUME_DIFFERENT_OWNER=1`, git 2.47.3)."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.upper().startswith("GIT_") and not k.upper().endswith("_PROXY")
+    }
+    env["HOME"] = str(tmp_path)
+    safe_directory_config = tmp_path / "safe-directory.gitconfig"
+    safe_directory_config.write_text("[safe]\n\tdirectory = *\n")
+    env["GIT_CONFIG_GLOBAL"] = str(safe_directory_config)
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def test_the_base_image_declares_a_git_that_reaches_no_forge(tmp_path):
+    """The declared `GIT_ALLOW_PROTOCOL` makes git refuse every forge
+    transport before it opens a connection (b-71f95f). A fetch, a push and
+    a clone over a local path still land.
+
+    Reads the Dockerfile's own declared `ENV` pairs and applies them over a
+    git environment stripped of every `GIT_*` and `*_PROXY` name. The
+    conftest fixture's own `GIT_ALLOW_PROTOCOL=file` would otherwise pass
+    this test with no declaration in the image at all.
+    """
+    # Self-check the reader before trusting it on the real file below: one
+    # standalone instruction, one continued instruction with a quoted value.
+    assert _dockerfile_env_pairs("ENV FOO=bar\n") == {"FOO": "bar"}
+    assert _dockerfile_env_pairs("env FOO=bar\n") == {"FOO": "bar"}
+    continued = 'ENV FOO=bar \\\n    BAZ="quoted value"\n'
+    assert _dockerfile_env_pairs(continued) == {"FOO": "bar", "BAZ": "quoted value"}
+
+    dockerfile = (
+        Path(__file__).resolve().parents[1] / "images" / "cell-base.python.Dockerfile"
+    )
+    declared = _dockerfile_env_pairs(dockerfile.read_text())
+    assert "GIT_ALLOW_PROTOCOL" in declared
+
+    env = _isolated_git_env(tmp_path)
+    env.update(declared)
+
+    work = tmp_path / "work"
+    subprocess.run(["git", "init", "-q", str(work)], env=env, check=True)
+
+    proxy, proxy_requests = _recording_proxy()
+    thread = threading.Thread(target=proxy.serve_forever, daemon=True)
+    thread.start()
+    ssh_log = tmp_path / "ssh.log"
+    recorders = {}
+    for tag in ("ssh", "proxy-command"):
+        recorders[tag] = tmp_path / f"{tag}-recorder.sh"
+        recorders[tag].write_text(
+            f'#!/bin/sh\necho "{tag} $@" >> {shlex.quote(str(ssh_log))}\nexit 1\n'
+        )
+        recorders[tag].chmod(0o755)
+
+    def ask_each_url_twice(env: dict[str, str]) -> list[tuple[str, str, str]]:
+        asked = []
+        for url, transport in _FORGE_URLS:
+            for _ in range(2):
+                done = subprocess.run(
+                    ["git", "ls-remote", url],
+                    cwd=work,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                assert done.returncode != 0, (url, done.stdout, done.stderr)
+                asked.append((url, transport, done.stderr))
+        return asked
+
+    try:
+        proxy_url = f"http://127.0.0.1:{proxy.server_port}"
+        env["HTTPS_PROXY"] = proxy_url
+        env["https_proxy"] = proxy_url
+        env["HTTP_PROXY"] = proxy_url
+        env["http_proxy"] = proxy_url
+        env["GIT_SSH"] = str(recorders["ssh"])
+        env["GIT_SSH_VARIANT"] = "simple"
+        env["GIT_PROXY_COMMAND"] = str(recorders["proxy-command"])
+
+        # The positive case: with no declared pair each instrument sees each
+        # ask, so the empty record below comes from live instruments.
+        undeclared = {k: v for k, v in env.items() if k != "GIT_ALLOW_PROTOCOL"}
+        ask_each_url_twice(undeclared)
+        connects = [
+            r for r in proxy_requests if r.startswith("CONNECT forge.invalid:443 ")
+        ]
+        gets = [r for r in proxy_requests if r.startswith("GET http://forge.invalid/")]
+        assert (len(connects), len(gets), len(proxy_requests)) == (2, 2, 4), (
+            proxy_requests
+        )
+        recorded = ssh_log.read_text().splitlines()
+        assert (
+            sorted(line.split(" ", 1)[0] for line in recorded)
+            == ["proxy-command"] * 2 + ["ssh"] * 4
+        ), recorded
+        proxy_requests.clear()
+        ssh_log.unlink()
+
+        for url, transport, stderr in ask_each_url_twice(env):
+            assert f"transport '{transport}' not allowed" in stderr, (url, stderr)
+
+        assert proxy_requests == []
+        assert not ssh_log.exists()
+    finally:
+        proxy.shutdown()
+        thread.join(timeout=5)
+        proxy.server_close()
+
+    bare = tmp_path / "bare.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], env=env, check=True)
+
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "init", "-q", str(seed)], env=env, check=True)
+    (seed / "f").write_text("x")
+    subprocess.run(["git", "-C", str(seed), "add", "f"], env=env, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(seed),
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=T",
+            "commit",
+            "-q",
+            "-m",
+            "seed",
+        ],
+        env=env,
+        check=True,
+    )
+    # A push to a bare path.
+    subprocess.run(
+        ["git", "-C", str(seed), "push", "-q", str(bare), "HEAD:main"],
+        env=env,
+        check=True,
+    )
+    # A fetch in the worktree seed's own shape: `remote add` then `fetch`
+    # from a bare path, never a URL.
+    fetch_dst = tmp_path / "fetch-dst"
+    subprocess.run(["git", "init", "-q", str(fetch_dst)], env=env, check=True)
+    subprocess.run(
+        ["git", "-C", str(fetch_dst), "remote", "add", "origin", str(bare)],
+        env=env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(fetch_dst), "fetch", "-q", "origin"],
+        env=env,
+        check=True,
+    )
+    # A clone from a `file://` URL.
+    clone_dst = tmp_path / "clone-dst"
+    subprocess.run(
+        ["git", "clone", "-q", f"file://{bare}", str(clone_dst)], env=env, check=True
+    )
+
+
+def test_the_local_transports_land_under_a_forced_dubious_ownership(tmp_path):
+    """`GIT_TEST_ASSUME_DIFFERENT_OWNER` is git's own switch for exercising
+    the dubious-ownership check with no second uid needed. Every fresh path
+    opened below by a different process needs the allowance
+    `_isolated_git_env` writes. Without it, `check=True` raises
+    `CalledProcessError` on the fatal."""
+    env = _isolated_git_env(tmp_path)
+    env["GIT_TEST_ASSUME_DIFFERENT_OWNER"] = "1"
+
+    bare = tmp_path / "bare.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], env=env, check=True)
+
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "init", "-q", str(seed)], env=env, check=True)
+    (seed / "f").write_text("x")
+    subprocess.run(["git", "-C", str(seed), "add", "f"], env=env, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(seed),
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=T",
+            "commit",
+            "-q",
+            "-m",
+            "seed",
+        ],
+        env=env,
+        check=True,
+    )
+    # A push to a bare path.
+    subprocess.run(
+        ["git", "-C", str(seed), "push", "-q", str(bare), "HEAD:main"],
+        env=env,
+        check=True,
+    )
+    # A fetch in the worktree seed's own shape: `remote add` then `fetch`
+    # from a bare path, never a URL.
+    fetch_dst = tmp_path / "fetch-dst"
+    subprocess.run(["git", "init", "-q", str(fetch_dst)], env=env, check=True)
+    subprocess.run(
+        ["git", "-C", str(fetch_dst), "remote", "add", "origin", str(bare)],
+        env=env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(fetch_dst), "fetch", "-q", "origin"],
+        env=env,
+        check=True,
+    )
+    # A clone from a `file://` URL.
+    clone_dst = tmp_path / "clone-dst"
+    subprocess.run(
+        ["git", "clone", "-q", f"file://{bare}", str(clone_dst)], env=env, check=True
+    )
+
+
+def test_the_forge_refusing_witness_lands_under_a_forced_dubious_ownership(
+    tmp_path, monkeypatch
+):
+    """The forge-refusing witness's own local calls take the allowance too,
+    so a later pin of `GIT_CONFIG_GLOBAL` there fails on the fatal."""
+    isolated = _isolated_git_env
+
+    def forced(path: Path) -> dict[str, str]:
+        return {**isolated(path), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
+
+    monkeypatch.setattr(sys.modules[__name__], "_isolated_git_env", forced)
+    test_the_base_image_declares_a_git_that_reaches_no_forge(tmp_path)
 
 
 @pytest.mark.cell
