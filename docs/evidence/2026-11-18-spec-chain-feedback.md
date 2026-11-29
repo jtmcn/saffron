@@ -552,3 +552,17 @@ ran in parallel, and `SA-0446` stacked on `SA-0445`.
      citations before its cell, once that sibling merges.
 111. A spec takes its id only once its pull request holds it, and a finish
      reads open spec pull requests before it mints.
+
+## SA-0456 (b-296f38)
+
+One writer, two reviews and a final writer round. Round 1 found no blocker
+and four concerns. A ranged `/dev/null` kept the bare-citation anchor, so a
+bare range after it passed silently against an earlier file. It also left
+its clause open. A suffix match passed the near misses, and the budget margin
+was thin. Round 2 found one blocker on the same axis: which names a nameless
+citation takes after the token was unpinned, and two builds passed. The final
+round drove both forms' clause state with four more paragraphs. 16 wrong
+versions, 15 run as edits and killed.
+
+112. A spec that makes a token stop counting names what the parser's state
+     holds after it: the anchor, the clause and the previous clause.
