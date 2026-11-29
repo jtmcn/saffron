@@ -50,7 +50,7 @@ forbidden:
   - tests/test_task.py
   - tests/test_session.py
   - tests/test_queued_specs.py
-budget_usd: 48
+budget_usd: 50
 max_attempts: 3
 max_turns: 170
 risk: standard
@@ -116,7 +116,7 @@ acceptance:
           - member: a plain `build_queue` scan
             driven_by: tests/test_cli.py::test_adopt_takes_a_review_incomplete_task_and_admits_its_child_only_after_a_green_regate
           - member: a `stack=True` `build_queue` scan, with its `stack_base`
-            driven_by: "Adopt records a `REVIEW_INCOMPLETE` head in the `EXHAUSTED` order, so the url's fact trusts the push, because only `REBUTTAL_UNJUDGED` takes the untrusted branch."
+            driven_by: tests/test_cli.py::test_adopt_takes_a_review_incomplete_task_and_admits_its_child_only_after_a_green_regate
           - member: "`task._resolve_stacked_on` with no `gh`"
             driven_by: tests/test_cli.py::test_adopt_takes_a_review_incomplete_task_and_admits_its_child_only_after_a_green_regate
     positive_case: >-
@@ -250,8 +250,10 @@ with no url, and its push was recorded in `REVIEW_INCOMPLETE`.
    that shape for the other two states. Add the state to the set, and write
    the untrusting push for it as for `REBUTTAL_UNJUDGED`. The comment above
    the set says "two states", so reword it within its two lines.
-   `_outcome_facts`' docstring sits at the ten-line limit, so an edit there
-   keeps its line count.
+   `_outcome_facts`' docstring names only `REBUTTAL_UNJUDGED` as a row that
+   gets the untrusting push (`saffron/record/migrate.py:601-604`). Rewrite
+   that sentence to name `REBUTTAL_UNJUDGED` and `REVIEW_INCOMPLETE` both.
+   The docstring sits at the ten-line limit, so it stays within ten lines.
 
 ## Out of scope
 
@@ -279,6 +281,19 @@ with no url, and its push was recorded in `REVIEW_INCOMPLETE`.
 **This is an edit to existing code.** The core change adds one member to
 a set literal. That literal already spells one member a line, so the code
 around it forces the new line's spelling.
+
+**A mutant sits on `saffron migrate`'s untrusting-push condition.** The
+operator pushes it to the ref once this spec merges. It edits the line
+that decides which kept rows get the untrusting `task_push` fact, at
+`saffron/record/migrate.py:627` today.
+
+**The readers in criterion 1 are narrowed.** Measured on the prototype:
+each of criterion 1's thirteen wrong versions fails on an assertion about
+the adopt's exit, its output, its re-gate call or the row. Each fails
+before the witness reads any scan. No edit inside this spec's `touches`
+changes a reader's answer while the row reads right. So the plain scan,
+the `stack=True` scan and the resolver are each driven by the witness
+alone. They check that the row means what the claim says.
 
 **Write the witness as a new plain `def`.** A test at base cannot be the
 declared witness. So do not widen the `scenarios` tuple of

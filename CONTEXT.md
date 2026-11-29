@@ -993,7 +993,8 @@ review reads it (`SA-0373`). Without the move the state stays, and adopt can run
 again on the same pull request. `reconcile` then asks GitHub about it, unless the
 task stayed `MERGE_FAILED` or `ORPHANED`. A merge makes the task `MERGED` and admits its
 dependents (`SA-0264`). Adopt records a `REBUTTAL_UNJUDGED` or `REVIEW_INCOMPLETE`
-task's head in no state, so the task is no stack base until a green re-gate moves it (`SA-0429`).
+task's head in no state (`SA-0429`, `SA-0455`). The task is then no stack base until
+a green re-gate moves it.
 _Avoid_: "import", "link" (linking is what `gh stack link` does to a stack).
 
 **Merge train**: The serial post-approval process: rebase onto current `main`,
