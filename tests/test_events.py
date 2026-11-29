@@ -3068,15 +3068,11 @@ def test_no_test_this_spec_owns_still_passes_a_watch():
 
 
 def test_the_label_comment_agrees_with_phasestart_on_what_context_names():
-    """`SA-0436` narrowed `PhaseStart`'s docstring (`events.py:203-205`).
-    It now says only `PLAN:` is the label CONTEXT.md's plan-checkpoint
-    entry names. `SALVAGE:` and `SCOPE:` stay apart by this module's own
-    design instead. The comment above `LineLabel` (`events.py:81-87`)
-    still claimed the wider scope, that CONTEXT.md covers all three
-    together. Read as source text, not `ast`, since comments are not
-    nodes it keeps. The comment must now state the same narrow scope
-    the docstring states. Both must agree with CONTEXT.md's own
-    `_Avoid_` line (`CONTEXT.md:377`), which names only `PLAN`."""
+    """The comment above `LineLabel` and `PhaseStart`'s docstring name the
+    same labels as differing from their phase, and the same one label as
+    CONTEXT.md's. That label is the one CONTEXT.md's `_Avoid_` line quotes.
+    The rest stay apart by design, never by that rule. Read as source text,
+    since `ast` keeps no comments."""
     from saffron import events
 
     source = Path(events.__file__).read_text()
@@ -3092,40 +3088,39 @@ def test_the_label_comment_agrees_with_phasestart_on_what_context_names():
     assert phasestart_doc is not None
     docstring = " ".join(phasestart_doc.split())
 
-    context_md = (Path(review.__file__).resolve().parents[2] / "CONTEXT.md").read_text()
+    root = Path(events.__file__).resolve().parents[1]
+    context_md = (root / "CONTEXT.md").read_text()
     (avoid_line,) = (
         line
         for line in context_md.splitlines()
         if line.startswith('_Avoid_: "the planning phase"')
     )
-    assert '"PLAN"' in avoid_line
-    assert "SALVAGE" not in avoid_line
-    assert "SCOPE" not in avoid_line
+    context_labels = {
+        label for label in ("PLAN", "SALVAGE", "SCOPE") if f'"{label}"' in avoid_line
+    }
+    assert context_labels == {"PLAN"}
 
     def sentence_with(text: str, needle: str) -> str:
-        # The one sentence naming `needle`: a pronoun like "that same rule"
-        # defeats a window, so only a sentence boundary names the clause.
-        sentences = re.split(r"(?<=[.!?])\s+", text)
-        (found,) = (s for s in sentences if needle in s)
-        return found
+        sentences = [s for s in re.split(r"(?<=[.!?])\s+", text) if needle in s]
+        assert len(sentences) == 1, (needle, text)
+        return sentences[0]
 
-    # Each sentence boundary below, so a swap of which clause governs
-    # `PLAN` and which governs `SALVAGE`/`SCOPE` fails this.
+    def labels(sentence: str) -> set[str]:
+        return set(re.findall(r"`([A-Za-z_-]+):`", sentence))
+
+    differing = []
     for text in (comment, docstring):
-        assert "PLAN" in text
-        assert "SALVAGE" in text
-        assert "SCOPE" in text
+        differing.append(labels(sentence_with(text, "differ")))
 
         plan_sentence = sentence_with(text, "CONTEXT.md")
-        assert "design" not in plan_sentence
-        assert "module" not in plan_sentence
+        assert plan_sentence.startswith("Only "), plan_sentence
+        assert labels(plan_sentence) == context_labels, plan_sentence
 
         design_sentence = sentence_with(text, "stay apart")
         assert "design" in design_sentence
-        assert "CONTEXT.md" not in design_sentence
-        # A reversal keeps "design" but ties `SALVAGE`/`SCOPE` to the rule too.
-        assert "too" not in design_sentence
-        assert "also" not in design_sentence
-        assert "only" not in design_sentence
+        assert "rule" not in design_sentence.replace("not by that rule", "")
+        assert "CONTEXT" not in design_sentence
 
+    assert differing[0] == differing[1]
+    assert differing[0] >= {"PLAN", "SALVAGE", "SCOPE"}
     assert "SA-0040" in comment
