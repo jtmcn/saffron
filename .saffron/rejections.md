@@ -3440,3 +3440,24 @@ critic's own, so they have no line.
 - `SA-0450` (#1352): the witness passed a build that decides with its own regex
   beside the imported one, the spec's third wrong version. **Bucket 3**.
   **Landed:** a review commit on #1352.
+
+## 2026-11-29, spec loop run 88 (#1360, #1361, #1363)
+
+- `SA-0445` (#1360): the `keep_dir` docstring named one error return of the
+  several that keep text. **Bucket 2**. **Landed:** a review commit on #1360.
+- `SA-0444` (#1361): the helper witness never checked HEAD reached either repo,
+  so a helper building an empty head-only repo passed the whole module.
+  **Bucket 3**. **Landed:** a review commit on #1361.
+- `SA-0444` (#1361): the README never said the tests need HEAD's history back
+  to the bundle's prerequisite. **Bucket 2**. **Landed:** a review commit on
+  #1361.
+- `SA-0444` (#1361): new README prose carried em-dashes, a semicolon and long
+  sentences, outside the scope of `prose`. **Bucket 1**, gate scope
+  (b-e9cd43). **Landed:** a review commit on #1361.
+- `SA-0444` (#1361): three test comments gave reasons that were false or
+  misread. **Bucket 2**. **Landed:** a review commit on #1361.
+- `SA-0446` (#1363): the mutants docstring counted readers it never named, and
+  a test imported a base-level name in a function body. **Bucket 2**.
+  **Landed:** a review commit on #1363.
+- `SA-0446` (#1363): REBUT added a suppression for a lint rule the repo never
+  enables. **Bucket 1** (b-8826cf). **Landed:** a review commit on #1363.
