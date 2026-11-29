@@ -2202,13 +2202,18 @@ def test_owning_specs_whole_word_check_calls_mirrors_word_pattern_not_a_restated
     assert owner == "SA-0001"
     assert calls == ["SA-0001"]
 
-    # A longer id sharing SA-0001's own digits is not a whole-word match,
-    # so the loop reads past it to the second, non-matching spec.
+    # SA-0001 is no whole-word match inside SA-00010, and SA-00010's touches
+    # do not hold this file, so no spec owns it.
     calls.clear()
     long_id = "SA-00010"
     claim = "fixed by " + long_id
     assert follow_up._owning_spec(claim, "src/a.py", unretired) is None
     assert calls == ["SA-0001", long_id]
+
+    # The pattern `_word_pattern` returns decides, so a second regex cannot.
+    monkeypatch.setattr(follow_up, "_word_pattern", lambda name: re.compile("(?!)"))
+    claim = "fixed by SA-0001 for this file"
+    assert follow_up._owning_spec(claim, "src/a.py", unretired) is None
 
 
 def test_a_stack_with_no_layers_writes_nothing_and_raises_nothing(tmp_path):
