@@ -48,7 +48,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import sqlite3
 import tempfile
 import time
@@ -629,10 +628,6 @@ class Refused:
 # The attribute a marked exception carries, private to this module.
 _RAISED_IN_PACKAGE = "_saffron_raised_in_package"
 
-# Fixed per user: neither `HOME`, `TMPDIR` nor a batch tree, so every home
-# of this user meets at one lock file per spec id (`b-d9ed45`).
-CELL_NAME_LOCK_ROOT = Path(f"/tmp/saffron-cell-names-{os.getuid()}")
-
 
 def mark_raised_in_package(exc: BaseException) -> None:
     """Mark `exc` as a raise `saffron package` can still recover from:
@@ -977,7 +972,9 @@ def run_task(
     # Held around the cell alone, let go before PACKAGE: a second home's
     # task must not touch this spec id's names while this cell is live (`b-d9ed45`).
     try:
-        with cell_name_lock.lock(CELL_NAME_LOCK_ROOT, spec.id, str(out_dir)):
+        with cell_name_lock.lock(
+            cell_name_lock.CELL_NAME_LOCK_ROOT, spec.id, str(out_dir)
+        ):
             try:
                 outcome = run_one_cell(
                     cell_spec,
@@ -1575,7 +1572,9 @@ def package_ready_task(
     # `saffron-pkg-` names. Lowercase: the runtime refuses capitals (measured).
     network = f"saffron-hostprobe-{spec_id.lower()}"
     try:
-        with cell_name_lock.lock(CELL_NAME_LOCK_ROOT, spec_id, str(out_dir)):
+        with cell_name_lock.lock(
+            cell_name_lock.CELL_NAME_LOCK_ROOT, spec_id, str(out_dir)
+        ):
             runtime.remove_network(network)
             try:
                 subnet = runtime.allocate_network(network)

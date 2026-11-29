@@ -31,7 +31,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from saffron import cell_name_lock, mutants
-from saffron import task as task_module
 from saffron.agents import context
 from saffron.cell.worktree import DIFF_FLAGS
 from saffron.events import Event, describe
@@ -787,7 +786,7 @@ def layer_cell(
     created: set[str] = set()
 
     with cell_name_lock.lock(
-        task_module.CELL_NAME_LOCK_ROOT,
+        cell_name_lock.CELL_NAME_LOCK_ROOT,
         fields.spec_id,
         "a layer cell (end_review.layer_cell)",
     ):

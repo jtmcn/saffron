@@ -32,7 +32,6 @@ from functools import partial
 from pathlib import Path
 
 from saffron import cell_name_lock, end_review, events
-from saffron import task as task_module
 from saffron.agents import artifacts
 from saffron.agents.findings import Finding, Severity, anchor, parse_diff
 from saffron.cell import session
@@ -234,7 +233,7 @@ def _qualify_range(
         base_results: Sequence[GateResult] = ledger.baseline_results(run_id)
         try:
             with cell_name_lock.lock(
-                task_module.CELL_NAME_LOCK_ROOT, spec_id, "qualification"
+                cell_name_lock.CELL_NAME_LOCK_ROOT, spec_id, "qualification"
             ):
                 entries = session.probe_findings(
                     probed,

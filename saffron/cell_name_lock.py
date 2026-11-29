@@ -27,6 +27,10 @@ from pathlib import Path
 
 from saffron.home_lock import _read_holder
 
+# Fixed per user: neither `HOME`, `TMPDIR` nor a batch tree, so every home
+# of this user meets at one lock file per spec id (`b-d9ed45`).
+CELL_NAME_LOCK_ROOT = Path(f"/tmp/saffron-cell-names-{os.getuid()}")
+
 
 class LockRootUnsafe(Exception):
     """`root`, or the lock file inside it, is not safe to use: not a
