@@ -116,12 +116,6 @@ review spent a pass on it. Then **b-490c9c**, ~~**b-61993a**~~, **b-f45f73**
 and **b-0de0b3**. The last is the operator's decision to generate
 the loop's report in core, and it needs design before a spec.
 
-**From the spec loop's run 13** (2026-09-22): ~~**b-66e82d**~~, **b-055fa3** and
-~~**b-a9ee32**~~. The first is why finding the gate behind #433's `EXHAUSTED` took
-reproducing every gate by hand. The second is a witness that fails once three
-local branches are pruned. The third opens when item b-b5f379 bumps the cell's
-git.
-
 **Placed 2026-09-23**, from asking whether to adopt Pydantic AI: **b-4e0868**.
 The pinned SDK can constrain the extraction turn to a schema. Items 42 and 60
 lost $6.20 to the shapes it rules out. A spike on the host settled the SDK's
@@ -204,7 +198,7 @@ every cell.
 **Placed 2026-10-23**, from `SA-0312`'s spec review: **b-e39286**. A
 deferred finish exempts the stack base's branch but none on its chain.
 
-**Placed 2026-10-29**, from the spec loop's run 50: **b-298b1c**,
+**Placed 2026-10-29**, from the spec loop's run 50: ~~**b-298b1c**~~,
 **b-8826cf**, ~~**b-323c97**~~ and ~~**b-0bd8c9**~~. A spec review's lost findings
 skip a layer. A rebuttal's suppression ends a green task. An adopted task
 gets no end review. A stack batch refuses a spec that meets an earlier
@@ -223,9 +217,6 @@ wrong spec at 20 sites.
 
 **Placed 2026-11-17**, from the spec loop's run 78: **b-90c8fa**. A spec id
 a writer takes is not reserved, so a batch's follow-up minted it twice.
-
-**Placed 2026-11-21**, from the spec loop's run 82: **b-216235**. A
-batch's spec review revises a spec over a mutant its clone cannot see.
 
 **Placed 2026-11-21**, with `SA-0421`: **b-394871**. Print-only emitters
 and tokenless session logs still print the cell's token.
@@ -251,7 +242,7 @@ stays unnamed.
 - ~~**b-b0cd68**~~, ~~**b-bff670**~~, ~~**b-c375d6**~~, ~~**b-e0cd57**~~, ~~**b-2e7c4d**~~, ~~**b-38d45f**~~, ~~**b-47659f**~~, ~~**b-66d1c3**~~, ~~**b-78ccc7**~~, ~~**b-00534f**~~, ~~**b-209696**~~, ~~**b-23a149**~~, ~~**b-60ff2e**~~, ~~**b-970f53**~~, ~~**b-c94a2f**~~, ~~**b-0a08bf**~~, ~~**b-2247dd**~~, ~~**b-4e1b6d**~~, ~~**b-708c8a**~~, ~~**b-8e30bd**~~.
 - ~~**b-a1d649**~~, ~~**b-e0e1cf**~~, ~~**b-5df2a7**~~, ~~**b-cf50dc**~~, ~~**b-52e670**~~, ~~**b-e9153f**~~, ~~**b-9efbe2**~~, ~~**b-f5ceaf**~~, ~~**b-cd1566**~~, ~~**b-bba47a**~~, ~~**b-d31930**~~, ~~**b-2da959**~~, ~~**b-f73cd0**~~, ~~**b-998bb7**~~, ~~**b-781ea4**~~, ~~**b-a68b24**~~, ~~**b-009d51**~~, ~~**b-1b05be**~~, ~~**b-b9365d**~~, ~~**b-8e12c1**~~.
 - ~~**b-549012**~~, ~~**b-719346**~~, ~~**b-e0044f**~~, ~~**b-e9dd4c**~~, ~~**b-3cf039**~~, ~~**b-7c118b**~~, ~~**b-c5da95**~~, ~~**b-31e3c8**~~, ~~**b-3df181**~~, ~~**b-879e72**~~, ~~**b-c7858c**~~, ~~**b-cbb6e7**~~, ~~**b-d1c277**~~, ~~**b-c12d39**~~, ~~**b-16c819**~~, ~~**b-96508a**~~, ~~**b-1b5747**~~, ~~**b-d9a027**~~, ~~**b-c7fd81**~~, ~~**b-0f5493**~~.
-- ~~**b-18fa39**~~, ~~**b-27bacc**~~, ~~**b-c9a913**~~, ~~**b-c2f264**~~, ~~**b-65eb8f**~~, ~~**b-f7db70**~~, ~~**b-7a70fd**~~, ~~**b-ef8543**~~, ~~**b-2bc0d5**~~, ~~**b-a714d2**~~, ~~**b-d9ed45**~~, ~~**b-bc8343**~~, ~~**b-0add4c**~~, ~~**b-71f95f**~~, ~~**b-fe3488**~~, ~~**b-ffb930**~~.
+- ~~**b-18fa39**~~, ~~**b-27bacc**~~, ~~**b-c9a913**~~, ~~**b-c2f264**~~, ~~**b-65eb8f**~~, ~~**b-f7db70**~~, ~~**b-7a70fd**~~, ~~**b-ef8543**~~, ~~**b-2bc0d5**~~, ~~**b-a714d2**~~, ~~**b-d9ed45**~~, ~~**b-bc8343**~~, ~~**b-0add4c**~~, ~~**b-71f95f**~~, ~~**b-fe3488**~~, ~~**b-ffb930**~~, ~~**b-055fa3**~~, ~~**b-66e82d**~~, ~~**b-a9ee32**~~, ~~**b-216235**~~.
 - Closed as wontfix: **b-8d5e55**, **b-593d50**.
 
 ### Tier 3 — real, not urgent
@@ -517,10 +508,10 @@ risk — not, as an earlier draft of this note said, that `.gitignore` in
 `integrity.gate_config` already routes the edit to a person. That is the
 *tracked* half only: a `.gitignore` naming itself reaches no diff at all.
 
-**What this ordering costs, recounted on 2026-11-28.** Tier 1 holds 7 open
-items, tier 2 holds 58 and tier 3 holds 152. So tier 3 holds 70% of the
+**What this ordering costs, recounted on 2026-11-29.** Tier 1 holds 7 open
+items, tier 2 holds 55 and tier 3 holds 152. So tier 3 holds 71% of the
 backlog. That is the deliberate consequence of ranking by the milestone rather
-than by what is nearest to hand. 26 of the 217 open items are outside a cell,
+than by what is nearest to hand. 26 of the 214 open items are outside a cell,
 since a cell cannot reach their files.
 
 **Placed 2026-11-04**, from the spec loop's run 53: **b-8c6696**, ~~**b-a19ffd**~~
