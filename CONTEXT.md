@@ -932,7 +932,8 @@ A row whose latest run's push was refused can carry an earlier run's
 counts the task a miss and refuses its children. A REBUT that one of its pools cut
 short ends `EXHAUSTED` instead.
 A row that carries a pull request keeps it, and only a merge of that pull
-request moves it to `MERGED`. Beside a lens with an error in REVIEW, a REBUT that would
+request moves it to `MERGED`. A green re-gate under **Adopt** moves it to
+`READY_FOR_REVIEW` (`SA-0429`). Beside a lens with an error in REVIEW, a REBUT that would
 end here ends `REVIEW_INCOMPLETE` instead, cut or not (`SA-0407`).
 
 **`REVIEW_INCOMPLETE`**: A task whose REVIEW ended with a lens that produced no
@@ -943,7 +944,8 @@ survivors still go to REBUT first (`SA-0407`). The task then ends here unless RE
 ends `EXHAUSTED` or `GATE_ERROR`. No pull
 request opens. The cell's branch is pushed as a `REBUTTAL_UNJUDGED` task's is,
 and its dependent is refused the same way. A row that carries a pull request keeps
-it, and only a merge of that pull request moves it to `MERGED` (`SA-0408`). A stack batch counts the task a miss and refuses its
+it, and only a merge of that pull request moves it to `MERGED` (`SA-0408`). A green
+re-gate under **Adopt** moves it to `READY_FOR_REVIEW` (`SA-0455`). A stack batch counts the task a miss and refuses its
 children.
 
 **`ORPHANED`**: A task whose cell was killed or crashed, awaiting reclamation by

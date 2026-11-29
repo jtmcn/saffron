@@ -272,9 +272,16 @@ with no url, and its push was recorded in `REVIEW_INCOMPLETE`.
   `saffron/ledger.py:1023-1031`).
 - **The comment above `STALE_PUSH_STATES`.** It misses `cli._adopt` as a
   reader (backlog item b-69f30d). `saffron/scheduler.py` stays forbidden.
-- **`DESIGN.md` and `CONTEXT.md`.** The `REVIEW_INCOMPLETE` row of §3.3 and
-  the **Adopt** entry in `CONTEXT.md` are amended by hand in this spec's own
-  commit.
+- **`DESIGN.md` and `CONTEXT.md`.** This spec's own commit amends them by
+  hand. In `DESIGN.md` that is the §3.3 row and the §5.5 paragraph. In
+  `CONTEXT.md` it is the **Adopt** entry and both kept states' entries.
+- **`SA-0408`'s refusal.** `SA-0408` kept adopt refusing this state, so a
+  row could not push again in it. `SA-0429`'s untrusted head now meets that
+  reason, so this spec reverses it.
+- **Refusal text after a kept adopt.** Some lines still say such a row
+  pushed nothing, or omit adopt as a remedy. They sit in
+  `saffron/scheduler.py`, `saffron/task.py` and the loop driver, all
+  forbidden, so a backlog item takes them.
 
 ## Notes for the agent
 
@@ -282,10 +289,8 @@ with no url, and its push was recorded in `REVIEW_INCOMPLETE`.
 a set literal. That literal already spells one member a line, so the code
 around it forces the new line's spelling.
 
-**A mutant sits on `saffron migrate`'s untrusting-push condition.** The
-operator pushes it to the ref once this spec merges. It edits the line
-that decides which kept rows get the untrusting `task_push` fact, at
-`saffron/record/migrate.py:627` today.
+**Mutants sit on the ref.** The operator pushes them once this spec
+merges, on text the change leaves alone.
 
 **The readers in criterion 1 are narrowed.** Measured on the prototype:
 each of criterion 1's thirteen wrong versions fails on an assertion about
