@@ -4,7 +4,7 @@ title: "`saffron adopt` refuses a task in `REVIEW_INCOMPLETE`, so a by-hand pull
 status: open
 tier: 2
 filed: 2026-11-28
-specs: []
+specs: [SA-0455]
 prs: []
 commits: []
 cites: [§5.7]

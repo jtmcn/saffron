@@ -349,7 +349,9 @@ Design notes:
                        parent stacks on the branch only when the latest run
                        pushed (§4.2, §5.5). Leaves for `MERGED`, when
                        `reconcile` reads a merge of a pull request the row
-                       carries (`SA-0408`). Also from
+                       carries (`SA-0408`). Also for `READY_FOR_REVIEW`,
+                       when `saffron adopt`'s re-gate of that pull request's
+                       head is green (`SA-0455`). Also from
                        REBUTTING, beside a lens with an error: the host-filed
                        survivors went to REBUT, and any end but REBUT's own
                        EXHAUSTED or GATE_ERROR lands here (§5.5, `SA-0407`)
