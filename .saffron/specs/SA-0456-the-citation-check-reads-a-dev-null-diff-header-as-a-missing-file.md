@@ -3,7 +3,7 @@ id: SA-0456
 title: "The citation check reads a `/dev/null` diff header as a missing file, so a follow-up draft citing one goes back to its writer"
 type: bug
 priority: 3
-estimated_lines: 14
+estimated_lines: 21
 estimate_measured: true
 touches:
   - saffron/spec_citations.py
@@ -42,7 +42,7 @@ forbidden:
   - tests/test_spec_loop_driver.py
   - tests/test_scheduler.py
   - tests/test_queued_specs.py
-budget_usd: 26
+budget_usd: 30
 max_attempts: 3
 max_turns: 120
 risk: standard
@@ -52,24 +52,25 @@ acceptance:
       `citations_held_at` read a backticked /dev/null followed by a line
       range as no citation. The witness drives three forms of the range: a
       span, a single line and line 0. Such a token is not counted, and
-      draws no defect, a shape defect included. It anchors no bare
-      citation after it in its paragraph, and neither does a plain
-      backticked /dev/null. A bare citation after either reads the last
-      real path named before it in its paragraph. It draws the no-path
-      defect where there is none. The witness drives both forms after a
-      real path, and the plain form with none before it. Two near misses
-      keep their reading, so a citation of /dev/zero or of /dev/null.py is
-      still refused as a missing file. The three functions agree on one
-      text.
+      draws no defect, a shape defect included. It clears the paragraph's
+      anchor, so a bare citation after it draws the no-path defect, with or
+      without a real path named before it. It also ends its clause as a
+      citation does, so the next citation in its sentence takes only the
+      names written after it. A plain backticked /dev/null, with no range,
+      is skipped. A bare citation after it reads the last real path named
+      before it, or draws the no-path defect where there is none. Three
+      near misses keep their reading, so a citation of /dev/zero, of
+      /dev/null.py or of pkg/dev/null is still refused as a missing file.
+      The three functions agree on one text.
     witness: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
     positive_case: >-
-      The same text cites a missing file under `pkg/`, `/dev/zero` and
-      `/dev/null.py`, and each is counted and refused as a missing file. A
-      bare citation after a range-carrying `/dev/null` is counted, and is
-      refused for overrunning the real path named before it. So is one after
-      a plain `/dev/null` that follows a real path. Another such
-      bare citation is held by `citations_held_at` under the name its
-      clause opens in `mod/lib.py`.
+      The same text cites a missing file under `pkg/` and the three near
+      misses, and each is counted and refused as a missing file. A bare
+      citation after a plain `/dev/null` that follows `pkg/other.py` is
+      refused for overrunning that file. Another bare citation after a plain
+      `/dev/null` is held by `citations_held_at` under the name its clause
+      opens in `mod/lib.py`. The citation after the clause a ranged
+      `/dev/null` ends is checked against its own names and passes.
     covers:
       - set: functions that read a spec's citations
         members:
@@ -87,9 +88,21 @@ acceptance:
             driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
           - member: line 0, which a citation's shape check refuses
             driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
-          - member: a plain path with no range, with no real path before it
+          - member: a plain path with no range
             driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
-          - member: a plain path with no range, after a real path
+      - set: what a bare citation after a `/dev/null` token reads
+        members:
+          - member: after a ranged token that follows a real path, the no-path defect
+            driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
+          - member: after a ranged token with no real path before it, the no-path defect
+            driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
+          - member: after a plain token that follows a real path, that path
+            driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
+          - member: after a plain token with no real path before it, the no-path defect
+            driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
+      - set: what a ranged `/dev/null` token does to its sentence's clauses
+        members:
+          - member: it ends its clause, so a name before it never reaches the next citation
             driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
       - set: paths near `/dev/null` that stay citations
         members:
@@ -97,14 +110,19 @@ acceptance:
             driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
           - member: "`/dev/null.py`, a path that starts with `/dev/null`"
             driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
+          - member: "`pkg/dev/null`, a repo path that ends with `/dev/null`"
+            driven_by: tests/test_spec_citations.py::test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one
     wrong_versions:
       - A `/dev/null` token stays a citation, and only the resolve loop skips it, so it is counted and line 0 draws a shape defect.
-      - A `/dev/null` token with a range still becomes the paragraph's anchor, so the bare citation after it reads as a missing file.
+      - A `/dev/null` token with a range keeps the paragraph's earlier anchor, so the bare citation after it reads that real path.
+      - A `/dev/null` token with a range becomes the paragraph's anchor, so the bare citation after it reads as a missing file.
+      - A `/dev/null` token with a range leaves its clause open, so the next citation in its sentence takes the names before it too.
       - A plain backticked `/dev/null` still becomes the paragraph's anchor.
       - A plain backticked `/dev/null` clears the paragraph's anchor, so a bare citation after it draws the no-path defect.
       - Only a span is read as no citation, so a single line under `/dev/null` is still refused.
       - Every path under `/dev/` is read as no citation, so `/dev/zero` passes.
       - Any path holding `/dev/null` is read as no citation, so `/dev/null.py` passes.
+      - Any path ending in `/dev/null` is read as no citation, so `pkg/dev/null` passes.
       - Only `citation_defects` drops the `/dev/null` defects, so `citation_count_and_defects` still counts and refuses them.
       - The shared check is left as it stands, and `write_follow_ups` drops each cite line that names `/dev/null`.
   - claim: >-
@@ -150,7 +168,9 @@ bare one (`_paragraph_citations`, `saffron/spec_citations.py:179-183`). A
 path with `/` in it is path-shaped (`_is_path_shaped`,
 `saffron/spec_citations.py:81-91`), so `/dev/null` is one. A plain
 path-shaped token with no range becomes the anchor too
-(`_paragraph_citations`, `saffron/spec_citations.py:187-188`).
+(`_paragraph_citations`, `saffron/spec_citations.py:187-188`). A citation
+ends its clause, so the next citation in its sentence starts with no names
+(`_paragraph_citations`, `saffron/spec_citations.py:201-202`).
 
 **How it is then refused.** `citation_count_and_defects` refuses a path
 the commit's tree lacks with `no such file at <commit>`
@@ -194,8 +214,9 @@ gets it at once. The writer's prompt is not changed.
 - **Other diff-header spellings.** A path carrying git's `a/` or `b/`
   prefix is still read as that path. Where the tree lacks it, the check
   still refuses it.
-- **Every other path.** The witness drives two near misses, `/dev/zero`
-  and `/dev/null.py`. No other path's reading is driven. The change
+- **Every other path.** The witness drives three near misses,
+  `/dev/zero`, `/dev/null.py` and `pkg/dev/null`. No other path's reading
+  is driven. The change
   leaves every other path as it reads now.
 - **The driver's `_moved_citations`.** It reads `_extract_citations` too
   (`_moved_citations`, `.claude/skills/run-saffron-spec-loop/driver.py:3044-3056`).
@@ -203,28 +224,42 @@ gets it at once. The writer's prompt is not changed.
   anchor changes. No witness drives it, and `.claude/**` is forbidden.
 - **A queued spec.** A queued spec citing `/dev/null` with a range now
   passes `_stack_cite` instead of being refused. This narrows a refusal,
-  so `retired_first` stays empty.
+  so `retired_first` stays empty. A bare citation after such a token now
+  has no path, so `citations_held_at` holds no name for it. The batch's
+  `rewrite_moved_citations` call then moves nothing for it, and the batch
+  refuses it as before (`run_stack_batch`, `saffron/batch.py:742-744`).
 
 ## Notes for the agent
 
 1. **`saffron/spec_citations.py`.** In `_paragraph_citations`, a path part
-   that is exactly `/dev/null` makes neither a citation nor an anchor. A
-   plain backticked `/dev/null` sets no anchor either. Match the whole
-   path, never a prefix. Every function that calls `_extract_citations`
-   then reads it the same way. A one-line comment naming the diff header
-   is enough. The function's docstring says a plain backticked path
-   anchors a bare citation, so add that `/dev/null` does not. Change no
-   defect line's words.
+   that is exactly `/dev/null` makes no citation. It clears the anchor,
+   and ends its clause the way a citation does. A plain backticked
+   `/dev/null` leaves the anchor as it was. Match the whole path, never a
+   prefix or a suffix. Every function that calls `_extract_citations` then
+   reads it the same way. A one-line comment naming the diff header is
+   enough. The function's docstring says a plain backticked path anchors a
+   bare citation, so add what each `/dev/null` form does. Change no defect
+   line's words.
 2. **`tests/test_spec_citations.py`.** The first witness uses `cite_repo`
-   and one text of six paragraphs. Its first paragraph holds the three
-   range forms. The second holds the three missing-file citations. In the
-   third, `pkg/other.py` is named, then a ranged `/dev/null`, then a bare
-   line 4, which overruns that three-line file. The fourth holds a plain
-   `/dev/null` and then a bare line 3. In the fifth, `mod/lib.py` is named,
-   then a ranged `/dev/null`, then `_diff` with a bare range of its lines
-   4 to 6. The sixth names `pkg/other.py`, then a plain `/dev/null`, then
-   a bare line 5. Compare the count and the whole defect list by `==`, and
-   `citations_held_at`'s whole mapping by `==`. The prototype counted 7.
+   and one text of eight paragraphs, one sentence or two each.
+   - The first holds the three range forms of `/dev/null`.
+   - The second holds a missing file under `pkg/` and the three near
+     misses.
+   - The third names `pkg/other.py`, then a ranged `/dev/null`, then a
+     bare line 4.
+   - The fourth holds a plain `/dev/null` and then a bare line 3.
+   - The fifth holds a ranged `/dev/null` and then a bare line 6.
+   - The sixth names `pkg/other.py`, then a plain `/dev/null`, then a bare
+     line 5, which overruns that three-line file.
+   - The seventh names `mod/lib.py`, then a plain `/dev/null`, then
+     `_diff` with a bare range of its lines 4 to 6.
+   - The eighth is one sentence. `_diff` comes first, then a `/dev/null` at
+     line 0, then `bar` and a citation of line 21 of `mod/lib.py`. Line 21
+     quotes neither name. So a clause left open draws a construct defect
+     naming `_diff`'s lines 4 to 6.
+
+   Compare the count and the whole defect list by `==`, and
+   `citations_held_at`'s whole mapping by `==`. The prototype counted 10.
 3. **`tests/test_follow_up.py`.** The second witness reuses `_build`,
    `_stack`, `_concern_group`, `_candidate` and `_mint_stub`. Give it two
    groups on `src/b.py` and swap each draft's body for its citation
@@ -238,9 +273,9 @@ gets it at once. The writer's prompt is not changed.
 **Edit or new.** Both criteria test new behaviour of an existing
 function. No mutant is declared, since the fix's spelling is new text, so
 `witness` reports `skip` for each. The wrong versions name what each
-witness must still kill. A prototype ran eight of criterion 1's as edits,
-and its witness failed each. Its eighth leaves the check as it stands,
-where that witness fails too. Criterion 2's one wrong version failed its
+witness must still kill. A prototype ran eleven of criterion 1's twelve
+as edits, and its witness failed each. The twelfth leaves the check as it
+stands, where that witness fails too. Criterion 2's one wrong version failed its
 own witness.
 
 **Each absence has its positive case.** The first witness reads one text
@@ -249,7 +284,7 @@ the `/dev/null` tokens. The second witness's missing-file group
 goes through the same `cite` adapter and is sent back.
 
 **At base both witnesses fail in their bodies.** Import nothing the change
-adds at module scope. The prototype's first witness counted 12 at base,
+adds at module scope. The prototype's first witness counted 16 at base,
 and its second saw the `/dev/null` group written twice.
 
 **What stays green.** Every other test in `tests/test_spec_citations.py`,
@@ -265,6 +300,6 @@ sentence over 25 words.
 and `SA-0446` list `saffron/follow_up.py` and `tests/test_follow_up.py`
 under `forbidden`, not `touches`.
 
-**Size.** A prototype measured 55 counted tokens in
+**Size.** A prototype measured 82 counted tokens in
 `saffron/spec_citations.py` with `size_gate`, against the `bug` ceiling of
-1300. It measured 366 more under the test paths.
+1300. It measured 403 more under the test paths.
