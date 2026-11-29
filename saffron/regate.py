@@ -13,7 +13,6 @@ import json
 from pathlib import Path
 
 from saffron import cell_name_lock, end_review, mutants, parent_versions, preflight
-from saffron import task as task_module
 from saffron.cell import runtime, session
 from saffron.cell.worktree import DIFF_FLAGS, GATES_MOUNT
 from saffron.intake import SpecError, load_spec, parse_spec
@@ -227,7 +226,9 @@ def run_regate(
 
     try:
         with cell_name_lock.lock(
-            task_module.CELL_NAME_LOCK_ROOT, row["spec_id"], f"saffron regate {task_id}"
+            cell_name_lock.CELL_NAME_LOCK_ROOT,
+            row["spec_id"],
+            f"saffron regate {task_id}",
         ):
             cell_image = repo_image.build_cell_image(repo)
             _probe(task_id, repo_image.BASE_TAG)

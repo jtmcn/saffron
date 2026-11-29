@@ -34,7 +34,6 @@ def test_regate_declines_a_spec_id_another_process_holds_before_any_runtime_call
     tmp_path, monkeypatch, capsys
 ):
     from saffron import cell_name_lock, regate
-    from saffron import task as task_module
     from saffron.cell import runtime
     from saffron.phases import package as package_phase
     from saffron.repos import image as repo_image
@@ -49,7 +48,7 @@ def test_regate_declines_a_spec_id_another_process_holds_before_any_runtime_call
     )
 
     lock_root = tmp_path / "locks"
-    monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", lock_root)
+    monkeypatch.setattr(cell_name_lock, "CELL_NAME_LOCK_ROOT", lock_root)
 
     def _case(name: str):
         case_dir = tmp_path / name
@@ -213,13 +212,12 @@ def test_qualification_probes_nothing_for_a_held_spec_id_and_says_why(
     tmp_path, monkeypatch
 ):
     from saffron import cell_name_lock
-    from saffron import task as task_module
     from saffron.cell import session
     from saffron.qualify import qualify
     from tests.test_qualify import _build, _spec_key
 
     lock_root = tmp_path / "locks"
-    monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", lock_root)
+    monkeypatch.setattr(cell_name_lock, "CELL_NAME_LOCK_ROOT", lock_root)
     this_pid = os.getpid()
 
     probed_claims = ("f1", "f2", "f3", "f4", "f7", "f8", "f10")
@@ -285,12 +283,11 @@ def test_a_layer_cell_beside_a_held_spec_id_raises_before_any_runtime_call(
     tmp_path, monkeypatch
 ):
     from saffron import cell_name_lock, end_review
-    from saffron import task as task_module
     from saffron.cell import runtime, session
     from tests.test_cell_name_lock import _call_spy, _raised, _SpyStop
 
     lock_root = tmp_path / "locks"
-    monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", lock_root)
+    monkeypatch.setattr(cell_name_lock, "CELL_NAME_LOCK_ROOT", lock_root)
 
     repo = tmp_path / "repo"
     mirror = tmp_path / "mirror"
@@ -395,7 +392,7 @@ def test_package_refuses_a_spec_id_another_process_holds_before_its_probe_networ
     from tests.test_cell_name_lock import _call_spy, _SpyStop
 
     lock_root = tmp_path / "locks"
-    monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", lock_root)
+    monkeypatch.setattr(cell_name_lock, "CELL_NAME_LOCK_ROOT", lock_root)
     this_pid = os.getpid()
     spec = Spec(
         id="SY-1",

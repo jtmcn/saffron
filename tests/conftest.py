@@ -7,7 +7,7 @@ from typing import Protocol
 
 import pytest
 
-from saffron import task as task_module
+from saffron import cell_name_lock
 from saffron.cell import runtime
 from saffron.ledger import Ledger
 from saffron.record.routed import RoutedRecord
@@ -129,7 +129,7 @@ def no_network_git_push(request, monkeypatch):
 @pytest.fixture(autouse=True)
 def cell_name_lock_root(tmp_path_factory, monkeypatch):
     """Every test's spec-id locks meet under their own fresh directory, not
-    the real per-uid default (`saffron.task.CELL_NAME_LOCK_ROOT`).
+    the real per-uid default (`saffron.cell_name_lock.CELL_NAME_LOCK_ROOT`).
     Otherwise two suites on one host would refuse each other's `SY-1`.
 
     `raising=False`: a reverted source carries no such attribute, and the
@@ -137,7 +137,7 @@ def cell_name_lock_root(tmp_path_factory, monkeypatch):
     A test of the real default root overrides this itself.
     """
     monkeypatch.setattr(
-        task_module,
+        cell_name_lock,
         "CELL_NAME_LOCK_ROOT",
         tmp_path_factory.mktemp("cell-name-lock"),
         raising=False,

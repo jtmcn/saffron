@@ -171,12 +171,14 @@ def holder_main(out_dir: str, spec_id: str, root: str | None = None) -> None:
     """
     from unittest import mock
 
+    from saffron import cell_name_lock
+
     if root is not None:
-        task_module.CELL_NAME_LOCK_ROOT = Path(root)
+        cell_name_lock.CELL_NAME_LOCK_ROOT = Path(root)
     out = Path(out_dir)
 
     def _waiting_cell(*_a, **_k):
-        print(f"root={task_module.CELL_NAME_LOCK_ROOT}", flush=True)
+        print(f"root={cell_name_lock.CELL_NAME_LOCK_ROOT}", flush=True)
         sys.stdin.readline()
         return CellOutcome(
             state="NOT_IMPLEMENTED",
@@ -225,6 +227,8 @@ def _popen_import(repo_root: Path, name: str, args: str, **kwargs) -> subprocess
 def test_a_task_whose_spec_id_another_process_holds_is_refused_before_any_runtime_call(
     tmp_path, monkeypatch, capsys
 ):
+    from saffron import cell_name_lock
+
     repo_root = Path(__file__).resolve().parents[1]
     home_a = tmp_path / "home-a"
     home_b = tmp_path / "home-b"
@@ -246,7 +250,7 @@ def test_a_task_whose_spec_id_another_process_holds_is_refused_before_any_runtim
     try:
         assert Path(_read_marker(holder)[len("root=") :]) == lock_root
         # Home B meets the subprocess holder at the same root.
-        monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", lock_root)
+        monkeypatch.setattr(cell_name_lock, "CELL_NAME_LOCK_ROOT", lock_root)
         # The claim names a single `sy-1.lock`, lowercased: not `SY-1.lock`,
         # not a `.pid` file, and no second file for any other spelling.
         assert [p.name for p in lock_root.iterdir()] == ["sy-1.lock"]
@@ -320,7 +324,9 @@ def test_run_task_holds_the_spec_ids_lock_until_its_cell_returns_or_raises(
     def _assert_locked_from_inside() -> None:
         with (
             pytest.raises(cell_name_lock.LockHeld) as exc_info,
-            cell_name_lock.lock(task_module.CELL_NAME_LOCK_ROOT, "SY-1", "irrelevant"),
+            cell_name_lock.lock(
+                cell_name_lock.CELL_NAME_LOCK_ROOT, "SY-1", "irrelevant"
+            ),
         ):
             pass
         reason = str(exc_info.value)
@@ -328,7 +334,7 @@ def test_run_task_holds_the_spec_ids_lock_until_its_cell_returns_or_raises(
         assert str(out_dir) in reason
 
     def _assert_free() -> None:
-        with cell_name_lock.lock(task_module.CELL_NAME_LOCK_ROOT, "SY-1", "after"):
+        with cell_name_lock.lock(cell_name_lock.CELL_NAME_LOCK_ROOT, "SY-1", "after"):
             pass
 
     not_implemented = CellOutcome(
@@ -453,7 +459,7 @@ def test_a_lock_root_that_is_unsafe_raises_before_any_runtime_call(
     old_umask = os.umask(0o022)
     try:
         fresh_root = tmp_path / "fresh-root"
-        monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", fresh_root)
+        monkeypatch.setattr(cell_name_lock, "CELL_NAME_LOCK_ROOT", fresh_root)
         try:
             _run_task_for(out_dir, "SY-1")
         except _SpyStop:
@@ -471,7 +477,7 @@ def test_a_lock_root_that_is_unsafe_raises_before_any_runtime_call(
     real_dir.mkdir()
     symlinked_root = tmp_path / "symlinked-root"
     symlinked_root.symlink_to(real_dir, target_is_directory=True)
-    monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", symlinked_root)
+    monkeypatch.setattr(cell_name_lock, "CELL_NAME_LOCK_ROOT", symlinked_root)
     raised = _raised(lambda: _run_task_for(out_dir, "SY-1"))
     assert isinstance(raised, cell_name_lock.LockRootUnsafe), repr(raised)
     assert list(real_dir.iterdir()) == []
@@ -482,7 +488,7 @@ def test_a_lock_root_that_is_unsafe_raises_before_any_runtime_call(
     real_uid = os.getuid()
     owned_dir = tmp_path / "owned-dir"
     owned_dir.mkdir()
-    monkeypatch.setattr(task_module, "CELL_NAME_LOCK_ROOT", owned_dir)
+    monkeypatch.setattr(cell_name_lock, "CELL_NAME_LOCK_ROOT", owned_dir)
 
     with monkeypatch.context() as mp:
         mp.setattr(os, "getuid", lambda: real_uid + 1)
