@@ -235,6 +235,11 @@ wedges until a reboot.
 adopt` refuses a `REVIEW_INCOMPLETE` task, so a by-hand pull request for it
 stays unnamed.
 
+**Placed 2026-11-29**, from the spec loop's run 88: **b-f91b7b**, **b-72892c**
+and **b-3e49f0**. A restack push made GitHub close a child as merged. `adopt`
+cannot move a task off that pull request. The end review diffed a layer from
+its ledger parent, past an unowned layer.
+
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**36**~~, ~~**37**~~, ~~**38**~~, ~~**48**~~, ~~**52**~~, ~~**60**~~, ~~**72**~~, ~~**103**~~, ~~**104**~~, ~~**113**~~, ~~**135**~~, ~~**138**~~, ~~**142**~~, ~~**144**~~, ~~**146**~~, ~~**147**~~, ~~**148**~~, ~~**149**~~, ~~**152**~~, ~~**153**~~.
 - ~~**158**~~, ~~**159**~~, ~~**168**~~, ~~**169**~~, ~~**171**~~, ~~**177**~~, ~~**b-122686**~~, ~~**b-606ea3**~~, ~~**b-60732c**~~, ~~**b-7c41e0**~~, ~~**b-afec7c**~~, ~~**b-b5f379**~~, ~~**b-f2a9d1**~~, ~~**b-044ae7**~~, ~~**b-08a36a**~~, ~~**b-17fb8b**~~, ~~**b-1c7019**~~, ~~**b-3e0dbe**~~, ~~**b-461729**~~, ~~**b-5d5b56**~~.
@@ -509,9 +514,9 @@ risk — not, as an earlier draft of this note said, that `.gitignore` in
 *tracked* half only: a `.gitignore` naming itself reaches no diff at all.
 
 **What this ordering costs, recounted on 2026-11-29.** Tier 1 holds 7 open
-items, tier 2 holds 55 and tier 3 holds 152. So tier 3 holds 71% of the
+items, tier 2 holds 58 and tier 3 holds 153. So tier 3 holds 70% of the
 backlog. That is the deliberate consequence of ranking by the milestone rather
-than by what is nearest to hand. 26 of the 214 open items are outside a cell,
+than by what is nearest to hand. 27 of the 218 open items are outside a cell,
 since a cell cannot reach their files.
 
 **Placed 2026-11-04**, from the spec loop's run 53: **b-8c6696**, ~~**b-a19ffd**~~
@@ -530,6 +535,9 @@ a reader of `STALE_PUSH_STATES`.
 `/dev/null`. ADR 7 names a stack's layers as uncovered. Two scheduler tests
 write ids intake refuses. The lock root lives in `task.py`. No witness drives
 a group after an all-owned one. No branch carries a follow-up's spec. A stale unprefixed base image shadows the fresh build.
+
+**Placed 2026-11-29**, from the spec loop's run 88: **b-10db37**. After a kept
+adopt, a stale row's refusal says it pushed nothing and omits `saffron adopt`.
 
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**14**~~, ~~**19**~~, ~~**22**~~, ~~**23**~~, ~~**56**~~, ~~**62**~~, ~~**64**~~, ~~**65**~~, ~~**68**~~, ~~**86**~~, ~~**87**~~, ~~**91**~~, ~~**99**~~, ~~**105**~~, ~~**106**~~, ~~**107**~~, ~~**110**~~, ~~**111**~~, ~~**123**~~, ~~**124**~~.
