@@ -3402,3 +3402,41 @@ critic's own, so they have no line.
   set or an empty url. **Bucket 3**. **Landed:** a review commit on #1333.
 - `SA-0441` (#1333): a docstring cited `cli.py` by line. **Bucket 2**.
   **Landed:** a review commit on #1333.
+
+## 2026-11-28, spec loop run 87 (#1341 to #1352)
+
+- `SA-0438` (#1348): the stack witness never drove an edited parent, and the
+  cross-batch hop keyed on a task id a later push replaces. **Bucket 3**.
+  **Landed:** by-hand commits on #1348.
+- `SA-0438` (#1348): a fixture named a spec `TE-OTHER`, which fails the id
+  pattern. **Bucket 1**. **Open:** b-9fef65.
+- `SA-0440` (#1341): the owned-claim witness never read the writer's prompt.
+  **Bucket 3**. **Landed:** a review commit on #1341.
+- `SA-0440` (#1341): a docstring and a test comment misnamed what each check
+  narrows. **Bucket 2**. **Landed:** a review commit on #1341.
+- `SA-0442` (#1342): the held cases caught only `Exception`, and the tests
+  restated the lock suite's helpers. **Bucket 3**. **Landed:** a review commit
+  on #1342.
+- `SA-0435` (#1344): the witnesses matched messages with `match=`, which reads
+  the assertion rewrite too. **Bucket 3**. **Landed:** a review commit on #1344.
+- `SA-0436` (#1345): the scan witness had no positive case. **Bucket 3**.
+  **Landed:** a review commit on #1345.
+- `SA-0443` (#1347): the forge witness had no positive pass with the guard
+  unset. **Bucket 3**. **Landed:** a review commit on #1347.
+- `SA-0443` (#1347): a Dockerfile comment ran past two lines. **Bucket 2**.
+  **Landed:** a review commit on #1347.
+- `SA-0447` (#1349): the witness never ran the forge test's own calls under a
+  forced dubious ownership. **Bucket 3**. **Landed:** a review commit on #1349.
+- `SA-0447` (#1349): a docstring named an assertion the test lacks. **Bucket 2**.
+  **Landed:** a review commit on #1349.
+- `SA-0448` (#1350): no witness put a section after the notes, so a section
+  running to the body's end passed. **Bucket 3**. **Landed:** a review commit
+  on #1350.
+- `SA-0449` (#1351): the witness never compared the comment with the
+  docstring, so the spec's own fourth wrong version passed. **Bucket 3**.
+  **Landed:** a review commit on #1351.
+- `SA-0449` (#1351): the comment left out `re-verify:`, which the docstring
+  names. **Bucket 2**. **Landed:** a review commit on #1351.
+- `SA-0450` (#1352): the witness passed a build that decides with its own regex
+  beside the imported one, the spec's third wrong version. **Bucket 3**.
+  **Landed:** a review commit on #1352.
