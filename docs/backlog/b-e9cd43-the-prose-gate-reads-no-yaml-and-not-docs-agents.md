@@ -37,3 +37,4 @@ A test feeds each a hit and asserts the gate reports it.
   comments. `docs/agents/` stays out of scope. With it in, `terms` fails on
   "work item" at `docs/agents/issue-tracker.md:305`. Queued specs touch that
   file, so the word and the scope change wait on them.
+- 2026-11-29: the Standards seat on #1361 found new prose in `docs/evidence/fixtures/README.md` with 3 em-dashes, 1 semicolon, a filler word and 5 long sentences. `prose` passed it, since `docs/evidence/` sits outside `INCLUDED_DIRS` (`.saffron/gates/prose.py:36-45`). A review commit fixed the prose. Whether `docs/evidence/` is in scope or exempt stays open.

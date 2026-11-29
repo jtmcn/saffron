@@ -38,3 +38,4 @@ commit.
   Qualification pools a finding whose claim names an unretired spec that
   touches its file. Left: a drafted follow-up still leaves its origin item's
   `specs:` list stale, since core cannot write this repo's backlog.
+- 2026-11-29: a second gap from the spec loop's run 88. Finish 112's follow-ups `SA-0457` and `SA-0458` came from b-216235, which run 88 closed. `tests/records` refuses a done item whose `specs:` names a queued spec. So the origin item records them only in its `## Record`.
