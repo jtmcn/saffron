@@ -322,8 +322,8 @@ def run_spec_review(
 
     Calls `agent` directly, never through `session.stop_on_rejected`,
     since a rejected review must still be charged for what it spent
-    (§4.1). `keep_dir` keeps the review turn's own text when a later
-    extraction turn fails (b-298b1c), and `None` keeps nothing.
+    (§4.1). `keep_dir` keeps the review turn's own text on every error
+    return after that turn returns (b-298b1c), and `None` keeps nothing.
     """
     options = implement.agent_options(
         system_prompt=system_prompt,
