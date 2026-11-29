@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from saffron import spec_review
+from saffron import mutants, spec_review
 from saffron.agents import artifacts, context
 from saffron.phases import implement, rebut, review
 
@@ -702,6 +702,7 @@ TURN_PROMPTS = {
     "spec-review-extract": spec_review.SPEC_REVIEW_EXTRACT_PROMPT,
     "spec-writer-extract": spec_review.SPEC_WRITER_EXTRACT_PROMPT,
     "spec-writer-send-back": spec_review.SPEC_WRITER_SEND_BACK_PROMPT,
+    "spec-review-mutants": mutants._PROMPT,
 }
 
 
@@ -729,6 +730,8 @@ def test_a_loaded_turn_prompt_keeps_no_unfilled_slot(name):
         expected = ["{blockers}", "{concerns}"]
     elif name == "rebut-concerns":
         expected = ["{concerns}"]
+    elif name == "spec-review-mutants":
+        expected = ["{witness}", "{witness}", "{count}", "{witness}"]
     assert re.findall(r"\{[a-z_]+\}", rendered) == expected
 
 
