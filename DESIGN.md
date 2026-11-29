@@ -349,7 +349,9 @@ Design notes:
                        parent stacks on the branch only when the latest run
                        pushed (§4.2, §5.5). Leaves for `MERGED`, when
                        `reconcile` reads a merge of a pull request the row
-                       carries (`SA-0408`). Also from
+                       carries (`SA-0408`). Also for `READY_FOR_REVIEW`,
+                       when `saffron adopt`'s re-gate of that pull request's
+                       head is green (`SA-0455`). Also from
                        REBUTTING, beside a lens with an error: the host-filed
                        survivors went to REBUT, and any end but REBUT's own
                        EXHAUSTED or GATE_ERROR lands here (§5.5, `SA-0407`)
@@ -1289,7 +1291,7 @@ A stack batch's spec sessions depart from the read-only rule, by ADR 7. A spec r
 
 **Any single blocker routes to REBUT.** No voting. A majority rule sounds rigorous and is decoration here. The lens remits are meant to be disjoint, so a vote over them would mean "never" at any count. Appendix L measured two lenses filing one finding anyway. Principle 51 reads that agreement as a fact about the prompts, never as corroboration, so the rule rests on principles 9 and 51. False positives are handled by the rebuttal plus queue ordering (§6), which is the better mechanism anyway.
 
-**A lens that produced no findings ends the task `REVIEW_INCOMPLETE`.** Its session failed, or its output was not the schema twice. So does a REVIEW session its pool could not cover (§4.3). Its line then says the review was cut at its budget. An unrun lens must not read as a clean review. Without a REVIEW pool cut, the host's own survivors still go to REBUT. A lens with an error gets no verdict session there. REBUT's own `EXHAUSTED` or `GATE_ERROR` stands. Any other end, a REBUT pool cut included, leaves the task `REVIEW_INCOMPLETE`. Its line names each host-filed survivor a lens with an error holds. It also names what the post-rebuttal probe left of each (`SA-0407`). The state is terminal, so a batch scan neither stamps it `ORPHANED` nor re-queues it (§4.2.1). Until `SA-0287` such a task stayed at `REVIEWING`, and a stamping scan read the halt as a crash (backlog item b-032c3e).
+**A lens that produced no findings ends the task `REVIEW_INCOMPLETE`.** Its session failed, or its output was not the schema twice. So does a REVIEW session its pool could not cover (§4.3). Its line then says the review was cut at its budget. An unrun lens must not read as a clean review. Without a REVIEW pool cut, the host's own survivors still go to REBUT. A lens with an error gets no verdict session there. REBUT's own `EXHAUSTED` or `GATE_ERROR` stands. Any other end, a REBUT pool cut included, leaves the task `REVIEW_INCOMPLETE`. Its line names each host-filed survivor a lens with an error holds. It also names what the post-rebuttal probe left of each (`SA-0407`). The state is terminal, so a batch scan neither stamps it `ORPHANED` nor re-queues it (§4.2.1). Such a task leaves the state through a pull request. `reconcile` reads a merge of one the row carries (`SA-0408`). Or `saffron adopt` names a by-hand one, and a green re-gate of its head moves the task to `READY_FOR_REVIEW` (`SA-0455`). That pull request's own review then stands in for the lens that did not run. Until `SA-0287` such a task stayed at `REVIEWING`, and a stamping scan read the halt as a crash (backlog item b-032c3e).
 
 This section argued until 2026-09-02 that lens #3 in a naive design would be "test quality". It also argued that `revert` displaced that lens by answering it mechanically and for free, a bucket-1 solution displacing a bucket-3 one (§8's triage rule). **That argument is withdrawn, and §5.5.1 says why**. The direction is still right. The displacement was not measured, and when it was, it did not hold.
 

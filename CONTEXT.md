@@ -932,7 +932,8 @@ A row whose latest run's push was refused can carry an earlier run's
 counts the task a miss and refuses its children. A REBUT that one of its pools cut
 short ends `EXHAUSTED` instead.
 A row that carries a pull request keeps it, and only a merge of that pull
-request moves it to `MERGED`. Beside a lens with an error in REVIEW, a REBUT that would
+request moves it to `MERGED`. A green re-gate under **Adopt** moves it to
+`READY_FOR_REVIEW` (`SA-0429`). Beside a lens with an error in REVIEW, a REBUT that would
 end here ends `REVIEW_INCOMPLETE` instead, cut or not (`SA-0407`).
 
 **`REVIEW_INCOMPLETE`**: A task whose REVIEW ended with a lens that produced no
@@ -943,7 +944,8 @@ survivors still go to REBUT first (`SA-0407`). The task then ends here unless RE
 ends `EXHAUSTED` or `GATE_ERROR`. No pull
 request opens. The cell's branch is pushed as a `REBUTTAL_UNJUDGED` task's is,
 and its dependent is refused the same way. A row that carries a pull request keeps
-it, and only a merge of that pull request moves it to `MERGED` (`SA-0408`). A stack batch counts the task a miss and refuses its
+it, and only a merge of that pull request moves it to `MERGED` (`SA-0408`). A green
+re-gate under **Adopt** moves it to `READY_FOR_REVIEW` (`SA-0455`). A stack batch counts the task a miss and refuses its
 children.
 
 **`ORPHANED`**: A task whose cell was killed or crashed, awaiting reclamation by
@@ -982,8 +984,8 @@ and a green re-gate under `saffron adopt` moves it to `READY_FOR_REVIEW`
 
 **Adopt**: What the operator does with `saffron adopt` to attach a by-hand pull
 request to a spec's newest task that carries none. That task is `NOT_IMPLEMENTED`,
-`READY_FOR_REVIEW`, `EXHAUSTED`, `MERGE_FAILED`, `REBUTTAL_UNJUDGED` or `ORPHANED`
-(`SA-0429`). It also takes a task that already carries
+`READY_FOR_REVIEW`, `EXHAUSTED`, `MERGE_FAILED`, `REBUTTAL_UNJUDGED`,
+`REVIEW_INCOMPLETE` or `ORPHANED` (`SA-0429`, `SA-0455`). It also takes a task that already carries
 that same pull request. Adopt records the pull request's head as the task's
 pushed sha, unless a `READY_FOR_REVIEW` task already holds one. It re-gates a task in any of those states but
 `READY_FOR_REVIEW`, and a green re-gate of that head moves the task to
@@ -992,8 +994,9 @@ batch's top layer, if it ran after every layer. Otherwise adopt prints that no e
 review reads it (`SA-0373`). Without the move the state stays, and adopt can run
 again on the same pull request. `reconcile` then asks GitHub about it, unless the
 task stayed `MERGE_FAILED` or `ORPHANED`. A merge makes the task `MERGED` and admits its
-dependents (`SA-0264`). Adopt records a `REBUTTAL_UNJUDGED` task's head in no
-state, so the task is no stack base until a green re-gate moves it (`SA-0429`).
+dependents (`SA-0264`). Adopt records a `REBUTTAL_UNJUDGED` or `REVIEW_INCOMPLETE`
+task's head in no state (`SA-0429`, `SA-0455`). The task is then no stack base until
+a green re-gate moves it.
 _Avoid_: "import", "link" (linking is what `gh stack link` does to a stack).
 
 **Merge train**: The serial post-approval process: rebase onto current `main`,
