@@ -1427,6 +1427,18 @@ def test_prose_wrong_version_lines_ignores_a_lead_outside_the_notes_section():
     assert prose_wrong_version_lines(spec) == []
     assert prose_wrong_version_lines(spec) == []
 
+    # The section ends at the next heading, and only a heading opens it.
+    later = parse_spec(
+        "---\nid: TE-3\ntitle: t\ntype: feature\nacceptance:\n"
+        "  - claim: criterion 1 claim\n    witness: t.py::test_c1\n"
+        "---\n\n## Context\nRead on to ## Notes for the agent\n"
+        "Each of these failed its own guard, so watch closely.\n\n"
+        "## Notes for the agent\nNothing follows here.\n\n"
+        "## Out of scope\nEach of these failed its own guard, so watch closely.\n"
+    )
+    assert prose_wrong_version_lines(later) == []
+    assert prose_wrong_version_lines(later) == []
+
 
 def test_prose_wrong_version_lines_is_empty_with_no_notes_section_at_all():
     """`prose_wrong_version_lines` returns an empty list where the body
@@ -1468,7 +1480,7 @@ def test_prose_wrong_version_lines_finds_the_notes_heading_in_any_case():
 
 def test_prose_wrong_version_lines_is_empty_without_a_lead_or_an_undeclared_criterion():
     """`prose_wrong_version_lines` returns an empty list in three cases
-    (backlog item b-ef8543). The body holds no lead. Every criterion
+    (backlog item b-ef8543). The notes section holds no lead. Every criterion
     already declares `wrong_versions`. The spec declares no `acceptance:`
     at all. A fourth case, with a lead present, is checked against the
     non-empty literal list it must return. Each case is checked twice
