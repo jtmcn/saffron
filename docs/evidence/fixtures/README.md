@@ -21,33 +21,32 @@ So sixteen refs exist, two per fixture:
     refs/fixtures/<SPEC>-base
     refs/fixtures/<SPEC>-head
 
-They are the only thing keeping those commits from being garbage collected on
-GitHub. `.github/workflows/ci.yml` fetches them there.
+They and `heads.bundle.b64` together keep those commits from being garbage
+collected on GitHub. `.github/workflows/ci.yml` fetches the refs there.
 
-**The tests themselves read a different copy of the same commits.** A cell's
-seeded worktree never carries `refs/fixtures/*` — its seed fetches only
-`+refs/heads/*` from the mirror and then drops the remote — so a shallow
-checkout plus CI's fetch is not what the four fixture-range tests in
-`tests/test_corpus.py` actually need. `heads.bundle.b64` is a git bundle,
-base64-encoded, naming the same off-`main` commits the refs above do, each
-under `refs/fixtures/<sha>`. The tests build a throwaway repo holding this
-repo's own `HEAD` plus whatever that bundle lists, and read every fixture's
-range from that repo alone — never from `refs/fixtures/*`, and never from
-whatever branches happen to exist on the machine running them. A ninth
-fixture whose range reaches outside `HEAD`'s own history needs the bundle
-rebuilt, the same way its two `refs/fixtures/*` refs need pushing: find the
-commits the new fixture adds that `HEAD` does not already reach, add a
-`refs/fixtures/<sha>` ref for each inside a scratch repo built with
-`HEAD`'s object store as an alternate, and bundle that scratch repo's refs
-against `HEAD` (`git bundle create ... --all ^HEAD`).
+**The tests read a different copy of the same commits.** A cell's seeded
+worktree never carries `refs/fixtures/*`. Its seed fetches only `+refs/heads/*`
+from the mirror and then drops the remote. So the four fixture tests in
+`tests/test_corpus.py` cannot rely on a shallow checkout plus CI's fetch.
+`heads.bundle.b64` is a base64-encoded git bundle. It names the same off-`main`
+commits as the refs above, each under `refs/fixtures/<sha>`. The tests build a
+throwaway repo from this repo's own `HEAD` plus that bundle. They read every
+fixture from that repo alone. They never read `refs/fixtures/*`, nor any branch
+on the machine running them. They need `HEAD`'s history back to the bundle's
+prerequisite commit, so a shallow clone fails with "Repository lacks these
+prerequisite commits".
 
-Adding a fixture means pushing its two refs at the same time, and rebuilding
-`heads.bundle.b64` if its range reaches outside `HEAD`'s own history. The
-recovery script (`docs/evidence/scripts/2026-09-08-recover-fixture.py`)
-rebuilds a directory from the ledger and the batch tree; it does neither, and
-nothing yet checks that a fixture's refs or bundle entry exist. That gap is
-worth closing the first time someone adds a ninth fixture and a test goes red
-for a reason the error message does not name.
+A fixture whose range reaches outside `HEAD`'s own history needs the bundle
+rebuilt, as its two refs need pushing. To rebuild it, find the commits the new
+fixture adds that `HEAD` does not reach. Add a `refs/fixtures/<sha>` ref for
+each in a scratch repo that uses `HEAD`'s object store as an alternate. Then
+bundle that repo's refs against `HEAD` (`git bundle create ... --all ^HEAD`).
+
+The recovery script (`docs/evidence/scripts/2026-09-08-recover-fixture.py`)
+rebuilds a directory from the ledger and the batch tree. It neither pushes the
+refs nor rebuilds the bundle. Nothing yet checks that a fixture's refs or
+bundle entry exist. A ninth fixture is the time to close that gap, before a
+test goes red for a reason its error does not name.
 
 Each `fixture.toml` also declares `recorded_lenses`, the lens set its recorded
 scoring run held. `calibrate` refuses a `recorded-findings.json` that holds any

@@ -58,8 +58,8 @@ def repo_from_head_and_bundle(source: Path, bundle: Path | None, into: Path) -> 
         capture_output=True,
     )
     if bundle is not None:
-        # A sibling of `into`, never inside it: a stray file left in the bare
-        # repo's own directory is not the shape `git fetch` expects there.
+        # A sibling of `into`, never inside it, so the repo built for the
+        # test holds no stray file.
         bundle_file = into.with_suffix(".bundle")
         bundle_file.write_bytes(base64.b64decode(Path(bundle).read_bytes()))
         try:
@@ -388,8 +388,8 @@ def test_pinned_diff_survives_a_hostile_git_config(tmp_path, monkeypatch, fixtur
         capture_output=True,
         text=True,
     ).stdout
-    # An empty bare diff from an unread repo would also differ from the patch.
-    # This check alone would not have caught that.
+    # An empty bare diff from an unread repo would also differ from the patch,
+    # so `bare != fixture.diff` alone would not catch it.
     assert bare.startswith("diff --git")
     assert bare != fixture.diff
 
@@ -1246,6 +1246,9 @@ def test_each_fixture_witness_reads_the_repo_it_is_handed(
     with_bundle = repo_from_head_and_bundle(source, encoded, tmp_path / "with-bundle")
     no_bundle = repo_from_head_and_bundle(source, None, tmp_path / "no-bundle")
 
+    main_sha = git(source, "rev-parse", "main")
+    git(no_bundle, "cat-file", "-e", f"{main_sha}^{{commit}}")
+    git(with_bundle, "cat-file", "-e", f"{main_sha}^{{commit}}")
     git(with_bundle, "cat-file", "-e", f"{third_sha}^{{commit}}")
     with pytest.raises(subprocess.CalledProcessError):
         git(no_bundle, "cat-file", "-e", f"{third_sha}^{{commit}}")
@@ -1283,8 +1286,8 @@ def test_each_fixture_witness_reads_the_repo_it_is_handed(
     with pytest.MonkeyPatch.context() as mp, pytest.raises(AssertionError):
         test_pinned_diff_survives_a_hostile_git_config(fail_dir, mp, head_only_repo)
 
-    # `pinned_diff` on `head_only_repo` already fails on its own, for an
-    # unrelated reason. Patching it isolates the bare-diff check below.
+    # `pinned_diff` on `head_only_repo` fails first on the missing commits.
+    # Patching it isolates the bare-diff check below.
     bare_dir = tmp_path / "hostile-bare"
     bare_dir.mkdir()
     frozen = (FIXTURES / "SA-0045" / "diff.patch").read_text()
