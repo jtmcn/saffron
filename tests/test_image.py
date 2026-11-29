@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -268,8 +269,8 @@ def test_the_local_transports_land_under_a_forced_dubious_ownership(tmp_path):
     """`GIT_TEST_ASSUME_DIFFERENT_OWNER` is git's own switch for exercising
     the dubious-ownership check with no second uid needed. Every fresh path
     opened below by a different process needs the allowance
-    `_isolated_git_env` now writes. Without it, `check=True` raises
-    `CalledProcessError` on the fatal before any assertion runs."""
+    `_isolated_git_env` writes. Without it, `check=True` raises
+    `CalledProcessError` on the fatal."""
     env = _isolated_git_env(tmp_path)
     env["GIT_TEST_ASSUME_DIFFERENT_OWNER"] = "1"
 
@@ -322,6 +323,20 @@ def test_the_local_transports_land_under_a_forced_dubious_ownership(tmp_path):
     subprocess.run(
         ["git", "clone", "-q", f"file://{bare}", str(clone_dst)], env=env, check=True
     )
+
+
+def test_the_forge_refusing_witness_lands_under_a_forced_dubious_ownership(
+    tmp_path, monkeypatch
+):
+    """The forge-refusing witness's own local calls take the allowance too,
+    so a later pin of `GIT_CONFIG_GLOBAL` there fails on the fatal."""
+    isolated = _isolated_git_env
+
+    def forced(path: Path) -> dict[str, str]:
+        return {**isolated(path), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
+
+    monkeypatch.setattr(sys.modules[__name__], "_isolated_git_env", forced)
+    test_the_base_image_declares_a_git_that_reaches_no_forge(tmp_path)
 
 
 @pytest.mark.cell
