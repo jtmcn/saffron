@@ -20,3 +20,21 @@ versions, all run as edits and killed.
      package, and each member gets a wrong version that names it alone.
 116. A docstring witness reads `ast.get_docstring(node, clean=False)`, as
      the `prose` gate does, never `__doc__`.
+
+## SA-0464 (b-3e49f0)
+
+One writer, two reviews, one writer revision and a final round by hand.
+The writer took 40 minutes. Round 1 found no blocker and six concerns. The
+delegate changed one decision there: an unreadable base keeps the ledger's
+candidates instead of refusing, since a `gh` hiccup would otherwise cost the
+whole end review. A wrong version that counted any task of the batch as a
+layer survived the first witness. Round 2 found one blocker. A resolver that
+caches only readable answers passed every witness, and could refuse inside a
+walk after the join lens ran. It also found bottom layer `P`'s diff matched
+the old rule, so only a sha assertion tells them apart. 23 wrong versions,
+all run as edits and killed.
+
+117. A claim that a call happens once names the unreadable answer as a
+     member, since a cache that skips failures is the likely build.
+118. A diff witness checks that the old rule's diff differs on its fixture,
+     or asserts the base as a sha.
