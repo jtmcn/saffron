@@ -2881,6 +2881,62 @@ def test_the_step_5_pull_request_is_linked_on_top_and_marked_ready(loop, monkeyp
     assert not [c for c in ran if c[:3] == ["gh", "pr", "ready"]]
 
 
+def test_a_finish_layer_and_step_5_both_link_above_the_last_layer(loop, monkeypatch):
+    """Run 89 linked a finish's layer and step 5 by hand, since `--top` took one
+    pull request (b-67ab3a). Each repeated `--top` links above the one before."""
+    rows = [
+        loop.row(0, state="READY_FOR_REVIEW", pr=10),
+        loop.row(1, state="READY_FOR_REVIEW", pr=11),
+    ]
+    ran = []
+    monkeypatch.setattr(driver, "_load", lambda: rows)
+    monkeypatch.setattr(driver, "_stack_order", lambda _rows: (rows, []))
+    monkeypatch.setattr(driver, "_stack_conflicts", lambda _heads, **_k: [])
+    monkeypatch.setattr(driver, "_trunk", lambda: "origin/main")
+    monkeypatch.setattr(
+        driver.subprocess,
+        "run",
+        lambda cmd, **_k: ran.append(cmd) or subprocess.CompletedProcess(cmd, 0),
+    )
+    fields = {
+        (10, "baseRefName"): "main",
+        (11, "baseRefName"): rows[0].branch,
+        (12, "baseRefName"): rows[1].branch,
+        (12, "headRefName"): "saffron/batch-9-finish",
+        (13, "baseRefName"): "saffron/batch-9-finish",
+        (13, "headRefName"): "joel/spec-loop-run-9",
+    }
+    monkeypatch.setattr(driver, "_gh_pr_field", lambda n, name: fields[(n, name)])
+
+    assert driver.cmd_stack(argparse.Namespace(execute=True, top=[12, 13])) == 0
+    assert ["gh", "stack", "link", "10", "11", "12", "13"] in ran
+    assert [c[3] for c in ran if c[:3] == ["gh", "pr", "ready"]] == [
+        "10",
+        "11",
+        "12",
+        "13",
+    ]
+
+    ran.clear()
+    fields[(13, "baseRefName")] = rows[1].branch
+    assert driver.cmd_stack(argparse.Namespace(execute=True, top=[12, 13])) == 1
+    assert not [c for c in ran if c[:3] == ["gh", "pr", "ready"]]
+
+
+def test_a_dropped_spec_with_an_open_pull_request_is_no_layer(loop):
+    """Run 89 dropped `SA-0460` with #1371 still open, and `stack` listed it
+    (b-67ab3a). A dropped row stays out of the stack."""
+    rows = [
+        loop.row(0, state="READY_FOR_REVIEW", pr=10),
+        loop.row(1, state="READY_FOR_REVIEW", pr=11),
+        loop.row(2, state="READY_FOR_REVIEW", pr=12),
+    ]
+    rows[1].dropped = "the operator dropped it"
+
+    order, _warnings = driver._stack_order(rows)
+    assert [p.pr for p in order] == [10, 12]
+
+
 def test_an_exhausted_task_with_a_pull_request_is_a_layer_in_the_middle(
     loop, monkeypatch, capsys
 ):

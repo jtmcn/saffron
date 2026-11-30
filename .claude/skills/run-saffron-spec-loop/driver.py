@@ -167,8 +167,9 @@ class OrderRow:
     @property
     def layer(self) -> bool:
         """A pull request the stack carries. PACKAGE opens a draft for an
-        `EXHAUSTED` task whose gates went green (b-2247dd)."""
-        return self.state in _LAYER_STATES and self.pr is not None
+        `EXHAUSTED` task whose gates went green (b-2247dd). A dropped one is
+        not, though its pull request stays open until closed (b-67ab3a)."""
+        return self.state in _LAYER_STATES and self.pr is not None and not self.dropped
 
 
 def _ledger_and_repo():
@@ -2017,16 +2018,18 @@ def cmd_stack(args) -> int:
         print(f"  #{p.pr}  {p.spec_id}  ({p.branch})")
     for warning in warnings:
         print(f"\nwarning: {warning}")
-    # Step 5's pull request opens after the layers are linked, so it joins here.
+    # A finish's layer and step 5's pull request open after the layers, so they join here.
     top = getattr(args, "top", None)
-    prs = [p.pr for p in order] + ([top] if top else [])
+    tops = top if isinstance(top, list) else [top] if top else []
+    prs = [p.pr for p in order] + tops
     wants = [p.branch for p in order]
     heads = [p.branch for p in order]
-    if top:
-        if (head := _gh_pr_field(top, "headRefName")) is None:
-            return _fail(f"gh could not read #{top}'s branch")
+    for n in tops:
+        if (head := _gh_pr_field(n, "headRefName")) is None:
+            return _fail(f"gh could not read #{n}'s branch")
         heads.append(head)
-        print(f"  #{top}  step 5  ({heads[-1]})")
+        wants.append(head)
+        print(f"  #{n}  above the layers  ({head})")
     try:
         found = _stack_conflicts([f"origin/{h}" for h in heads], cwd=REPO)
     except GitError as err:
@@ -3941,7 +3944,11 @@ def main() -> int:
     p = sub.add_parser("stack", help="link the reviewable PRs into one GitHub stack")
     p.add_argument("--execute", action="store_true", help="run gh stack link")
     p.add_argument(
-        "--top", type=int, help="step 5's pull request, linked above the last layer"
+        "--top",
+        type=int,
+        action="append",
+        help="a pull request linked above the last layer, bottom first: "
+        "a finish's layer, then step 5's (repeatable)",
     )
     p.set_defaults(func=cmd_stack)
 
