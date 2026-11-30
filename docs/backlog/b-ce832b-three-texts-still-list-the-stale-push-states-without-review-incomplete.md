@@ -5,7 +5,7 @@ status: open
 tier: 3
 filed: 2026-11-18
 closed:
-specs: []
+specs: [SA-0463]
 prs: []
 commits: []
 cites: []

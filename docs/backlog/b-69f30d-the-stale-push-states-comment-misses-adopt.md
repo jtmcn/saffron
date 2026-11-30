@@ -4,7 +4,7 @@ title: "The comment above `STALE_PUSH_STATES` names three readers and misses `cl
 status: open
 tier: 3
 filed: 2026-11-27
-specs: []
+specs: [SA-0463]
 prs: []
 commits: []
 cites: []
