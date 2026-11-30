@@ -9,6 +9,7 @@ inside its own test body, never imported at module scope.
 
 from __future__ import annotations
 
+import inspect
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
@@ -475,6 +476,50 @@ def test_review_lines_ends_in_mismatch_for_a_criterion_with_its_mutant_inline(
         label="no inline mutant, with a disclosed find on the ref",
     )
     assert disclosed_lines == [_HEADER, _GUIDANCE, _count("w1", 0), _DISCLOSED]
+
+
+def test_attach_mutants_at_docstring_names_only_run_task_as_the_inline_refuser(
+    tmp_path,
+):
+    # Pre-SA-0457 wording, word for word, the whole docstring compared.
+    doc = inspect.getdoc(mutants.attach_mutants_at)
+    assert doc == (
+        "`spec` with its mutants attached from `commit` in `mirror`, for\n"
+        "`run_task` and each judge with no implementing cell (module docstring).\n"
+        "\n"
+        "A `spec` that already declares any mutant inline comes back untouched,\n"
+        "with no read of the ref or the mirror: only `run_task` refuses an\n"
+        "inline mutant, and every other caller still judges the spec by it.\n"
+        "Otherwise raises `MutantsError` for a `commit` the mirror lacks, in\n"
+        "`run_task`'s own words, then runs `read_mutants` and `attach_mutants`."
+    )
+
+    # `review_lines`'s own docstring is a separate edit, left untouched.
+    review_lines_doc = inspect.getdoc(mutants.review_lines)
+    assert review_lines_doc is not None
+    assert review_lines_doc.startswith(
+        "What a spec review session is told about `refs/saffron/mutants`,"
+    )
+    assert "Four failures each return one line instead of the rest." in (
+        review_lines_doc
+    )
+
+    # This mirror is never git-initialized, so a read before the inline
+    # check raises here, which this catches.
+    mirror = tmp_path / "unused-mirror"
+    commit = "f" * 40
+
+    mixed = _spec_with(
+        "  - claim: c1\n    witness: w1\n    mutant:\n"
+        "      file: a.py\n      find: INLINE_FIND_THREE\n"
+        "  - claim: c2\n    witness: w2\n"
+    )
+    spec = mutants.parse_spec(mixed)
+    returned = _no_raise(
+        lambda: mutants.attach_mutants_at(mirror, commit, spec),
+        label="one criterion inline beside one plain criterion",
+    )
+    assert returned is spec
 
 
 def _checkout_commit(repo: Path, files: dict[str, str], message: str) -> str:

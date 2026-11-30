@@ -140,8 +140,8 @@ def attach_mutants_at(mirror: Path, commit: str | None, spec: Spec) -> Spec:
     `run_task` and each judge with no implementing cell (module docstring).
 
     A `spec` that already declares any mutant inline comes back untouched,
-    with no read of the ref or the mirror. `run_task`, `write_mutants` and
-    `review_lines` refuse an inline mutant, and every other caller judges by it.
+    with no read of the ref or the mirror: only `run_task` refuses an
+    inline mutant, and every other caller still judges the spec by it.
     Otherwise raises `MutantsError` for a `commit` the mirror lacks, in
     `run_task`'s own words, then runs `read_mutants` and `attach_mutants`.
     """
