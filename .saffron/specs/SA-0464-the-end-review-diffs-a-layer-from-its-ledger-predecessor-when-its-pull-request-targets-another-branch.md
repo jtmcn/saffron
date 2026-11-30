@@ -3,7 +3,7 @@ id: SA-0464
 title: "The end review diffs a layer from its ledger predecessor when its pull request targets another branch, so an unowned layer between them is charged to it"
 type: bug
 priority: 2
-estimated_lines: 104
+estimated_lines: 107
 estimate_measured: true
 touches:
   - saffron/end_review.py
@@ -108,22 +108,25 @@ acceptance:
             driven_by: "The other layer's recorded `pushed_sha` is the candidate, not its fetched head, so `B` is diffed from `C`'s old head and its diff carries `C`'s second file."
   - claim: >-
       For a layer with no predecessor, or one whose predecessor has a task
-      row, a pull request base that is neither the ledger's choice nor
-      another layer's branch of the same batch makes the resolver raise
-      `end_review.PullRequestBaseRefused`, a `ValueError`. Its text is the
-      line `publish_finish` escalates with, `escalate: <spec id>'s pull
-      request targets <got>, not <wanted>`. `<wanted>` is the default
-      branch for a bottom layer. `<got>` reads `nothing readable` when `gh`
-      exits non-zero, and when `gh` cannot start at all. The stack base's
+      row, a pull request base that reads back and names neither the
+      ledger's choice nor another layer's branch of the same batch makes
+      the resolver raise `end_review.PullRequestBaseRefused`, a
+      `ValueError`. Its text is the line `publish_finish` escalates with,
+      `escalate: <spec id>'s pull request targets <got>, not <wanted>`.
+      `<wanted>` is the default branch for a bottom layer. The stack base's
       own branch, named by a layer above the bottom, is outside the stack.
-      So is a layer of another batch. The same `gh` answering a matching
-      pull request base resolves the layer.
+      So is a layer of another batch, and a task of the same batch with no
+      `stack_layers` row. An unreadable base keeps the ledger's candidates,
+      as a matching one does. That covers a non-zero exit, a `gh` that
+      cannot start, and an empty answer.
     witness: tests/test_end_review.py::test_a_layer_whose_pull_request_targets_a_branch_outside_its_stack_is_refused_with_the_finish_escalation
     wrong_versions:
-      - "An unreadable pull request base falls back to the ledger's candidates instead of refusing."
-      - "`gh` raising `OSError` escapes the resolver as itself, not as the refusal."
+      - "An unreadable pull request base refuses, as `publish_finish` does, so a non-zero exit or a `gh` that cannot start costs the whole end review."
+      - "Only a `None` base is read as unreadable, so an empty answer refuses."
+      - "`gh` raising `OSError` escapes the resolver as itself."
       - "The stack base's branch counts as a layer of the stack, so `T2` on `saffron/SB` resolves."
       - "Any batch's layer counts as the stack, so `B` on `saffron/Q` reaches the containment check and raises a plain `ValueError`."
+      - "Any task of the same batch counts as a layer, through `tasks` and `runs` rather than `stack_layers`, so `B` on `saffron/STRAY` resolves."
       - "The text names the predecessor's recorded head rather than its branch."
     covers:
       - set: the bases that refuse
@@ -132,17 +135,23 @@ acceptance:
             driven_by: tests/test_end_review.py::test_a_layer_whose_pull_request_targets_a_branch_outside_its_stack_is_refused_with_the_finish_escalation
           - member: a branch no layer carries, on a bottom layer
             driven_by: tests/test_end_review.py::test_a_layer_whose_pull_request_targets_a_branch_outside_its_stack_is_refused_with_the_finish_escalation
-          - member: "`gh` exits non-zero"
-            driven_by: "An unreadable pull request base falls back to the ledger's candidates instead of refusing."
-          - member: "`gh` cannot start"
-            driven_by: "`gh` raising `OSError` escapes the resolver as itself, not as the refusal."
           - member: the stack base's branch, above the bottom
             driven_by: "The stack base's branch counts as a layer of the stack, so `T2` on `saffron/SB` resolves."
           - member: a layer of another batch
             driven_by: "Any batch's layer counts as the stack, so `B` on `saffron/Q` reaches the containment check and raises a plain `ValueError`."
+          - member: a task of the same batch that is no layer
+            driven_by: "Any task of the same batch counts as a layer, through `tasks` and `runs` rather than `stack_layers`, so `B` on `saffron/STRAY` resolves."
+      - set: the unreadable bases that keep the ledger's candidates
+        members:
+          - member: "`gh` exits non-zero"
+            driven_by: "An unreadable pull request base refuses, as `publish_finish` does, so a non-zero exit or a `gh` that cannot start costs the whole end review."
+          - member: "`gh` cannot start"
+            driven_by: "`gh` raising `OSError` escapes the resolver as itself."
+          - member: an empty answer
+            driven_by: "Only a `None` base is read as unreadable, so an empty answer refuses."
       - set: the parts of the escalation text
         members:
-          - member: "`<got>`, a branch or `nothing readable`"
+          - member: "`<got>`, the branch read back"
             driven_by: tests/test_end_review.py::test_a_layer_whose_pull_request_targets_a_branch_outside_its_stack_is_refused_with_the_finish_escalation
           - member: "`<wanted>`, the predecessor's branch or the default branch"
             driven_by: "The text names the predecessor's recorded head rather than its branch."
@@ -330,8 +339,10 @@ What the code does at base:
    - Another layer's branch of the same batch: the candidates are that
      branch's fetched head alone. The containment check and its
      `ValueError` stay as they are.
-   - Anything else, `None` included: raise `PullRequestBaseRefused` whose
-     text is `escalate: ` followed by the shared sentence.
+   - Unreadable, `None` or empty: build the candidates through
+     `_layer_candidates`, as today. A `gh` hiccup then costs no end review.
+   - Anything else: raise `PullRequestBaseRefused` whose text is
+     `escalate: ` followed by the shared sentence.
 6. In `run_end_review`, before `review_joins`, call the given `resolve`
    once for each layer of the batch, bottom to top. Re-raise
    `PullRequestBaseRefused`. Pass over any other exception, which the
@@ -358,16 +369,34 @@ What the code does at base:
   still escalates there, since its check compares with the ledger
   predecessor. The finishing layer is cut from the ledger's top layer.
 - **The join lens's range and the top layer.** `review_joins` reads from
-  the ledger's bottom layer to the ledger's top. This spec moves each
-  layer's own diff, never the join's range.
+  the ledger's bottom layer's `diff_base` to the ledger's top layer's
+  head. In batch S that range misses the real top layer `B`. This spec
+  moves each layer's own diff, never the join's range.
+- **A batch whose ledger bottom is not its git bottom.** In batch P,
+  `P` resolves from `Q`. But `Q`'s pull request targets the default
+  branch, which is no layer, so `Q` refuses. Criterion 1's bottom-layer clause
+  covers one layer's resolve. It does not mean such a batch is reviewed.
+- **A merged bottom layer under a deferred finish.** Unmeasured: whether
+  GitHub retargets a child's pull request to the default branch once its
+  parent's branch is deleted. If it does, a deferred `saffron finish`
+  after the bottom layer merged refuses that child. Today it falls back
+  past the gone branch (`ParentGone`).
+- **A layer diffed from another layer has no recorded-head fallback.**
+  Its one candidate is that layer's fetched head. The ledger arm also
+  offers the predecessor's recorded head.
 - **A predecessor with no task row.** The resolver reads no pull request
   base for it, and keeps today's candidates. `publish_finish` already
   escalates it as `has no row`.
 - **`driver.py rebase` and `stack`** (b-f91b7b), and `regate.py`'s own
   `state,baseRefName` read.
 - **`saffron/cli.py`**, which siblings in the same batch edit. So a
-  refused batch cannot take a second `saffron finish` once its base is
-  fixed, since the guard's `error` rows make `_finish` refuse it.
+  refused end review cannot be retried. The guard's `error` rows make a
+  later `saffron finish` refuse the batch (`saffron/cli.py:2850-2857`),
+  and changing that needs `cli.py`.
+- **`CONTEXT.md`'s Escalation line entry** (`CONTEXT.md:304-308`) names
+  `publish_finish` as its printer. The end review now prints one too,
+  inside its own `end review:` line. `CONTEXT.md` is protected, so the
+  operator updates it.
 
 ## Notes for the agent
 
@@ -385,7 +414,8 @@ origin, cut from `_resolver_origin` (`tests/test_end_review.py:1983`). It
 holds batch S, ledger `A`, `B`, `C`, with `C` cut from `A` and `B` from
 `C`. Batch P, ledger `P`, `Q`, has `P` cut from `Q`. Batch T stacks
 `T1` and `T2` on a stack base `SB` from an earlier batch. `ELSEWHERE` is
-a branch no layer carries. After the rows are recorded, `C` gains a
+a branch no layer carries. `STRAY` is a task of batch S with no
+`stack_layers` row, on a branch `B` contains. After the rows are recorded, `C` gains a
 commit on the origin and `B` is restacked onto it. Give no layer the spec id `TE-8`, which
 `_open_cell_double` fails on purpose (`tests/test_end_review.py:707-718`).
 
@@ -394,5 +424,5 @@ the pull request base its `gh` answers, and follow
 `test_both_end_review_paths_hand_their_lenses_the_mutants_each_layers_row_pins`
 (`tests/test_cli.py:18072`) for both paths.
 
-The size estimate comes from a prototype. Its source diff measured 415
+The size estimate comes from a prototype. Its source diff measured 426
 changed tokens, step 7's docstrings included.
