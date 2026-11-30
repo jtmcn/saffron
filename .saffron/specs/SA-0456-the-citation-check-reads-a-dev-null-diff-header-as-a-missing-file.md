@@ -272,9 +272,11 @@ gets it at once. The writer's prompt is not changed.
    - The seventh names `mod/lib.py`, then a plain `/dev/null`, then
      `_diff` with a bare range of its lines 4 to 6.
    - The eighth is one sentence. `_diff` comes first, then a `/dev/null` at
-     line 0, then `bar` and a citation of line 21 of `mod/lib.py`. Line 21
-     quotes neither name. So a clause left open draws a construct defect
-     naming `_diff`'s lines 4 to 6.
+     line 0, then `bar` and a citation of line 21 of `mod/lib.py`. The
+     ranged token clears `_diff` from the clause before it, so that
+     citation's own name is `bar` alone. `bar` opens no construct in
+     `mod/lib.py`, so the citation draws no defect, and discards `_diff`'s
+     lines 4 to 6.
    - The ninth names `_diff`, then a ranged `/dev/null`, then a nameless
      citation of line 21 of `mod/lib.py`. It expects no defect, and holds
      nothing.
@@ -286,14 +288,17 @@ gets it at once. The writer's prompt is not changed.
    - The twelfth is the eleventh with `bar` named before the citation. It
      is still held under `_diff`.
 
-   Compare the count and the whole defect list by `==`, and
-   `citations_held_at`'s whole mapping by `==`. The prototype counted 15.
+   Compare the count and the whole defect list by ==, and
+   `citations_held_at`'s whole mapping by ==. The prototype's count was 15,
+   a count of citations, not of defects. Its defect list held 8, the
+   second paragraph's four plus one no-path or overrun defect each from
+   the third, fourth, fifth and sixth. No other paragraph draws a defect.
 3. **`tests/test_follow_up.py`.** The second witness reuses `_build`,
    `_stack`, `_concern_group`, `_candidate` and `_mint_stub`. Give it two
    groups on `src/b.py` and swap each draft's body for its citation
    sentence. Its `cite` adapter calls `citation_defects` on `built.mirror`
    at `built.shas["H2"]`, as the finish's adapter does at its head. Assert
-   the writer's whole call order by `==`, then that nothing is pooled and
+   the writer's whole call order by ==, then that nothing is pooled and
    two candidates are minted. Give each group a second body, so the
    unfixed check fails the order assertion rather than raising inside the
    writer.
