@@ -27,6 +27,7 @@ from pydantic import ValidationError
 from saffron.agents import context
 from saffron.intake import (
     DisclosedMutantError,
+    InlineMutantError,
     Mutant,
     Spec,
     SpecError,
@@ -180,15 +181,20 @@ def review_lines(
     Reads `commit` as `read_mutants` does, counts each mutant's find in
     its file at `base` with `file_at`, then judges the set with
     `attach_mutants`. The last line is `passes` or the refusal raised.
-    Three failures each return one line instead of the rest: a spec
-    that will not parse, a mutants file that will not parse, and a
-    mutants commit this cannot read.
-    """
+    Four failures each return one line instead of the rest. One is a
+    spec that will not parse. One is a spec that already declares a
+    mutant inline. One is a mutants file that will not parse. One is a
+    mutants commit this cannot read."""
     lines = [_line("header"), _line("guidance")]
     try:
         spec = parse_spec(spec_text)
     except SpecError:
         lines.append(_line("spec-unparsed"))
+        return lines
+    try:
+        refuse_inline_mutants(spec)
+    except InlineMutantError:
+        lines.append(_line("mismatch"))
         return lines
     try:
         found = read_mutants(mirror, commit, spec.id)

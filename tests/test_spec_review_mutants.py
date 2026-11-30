@@ -397,6 +397,58 @@ def test_review_lines_name_each_refusal_in_fixed_words_and_no_mutants_text(tmp_p
     assert "bad.bin" not in joined(non_utf8_file)
 
 
+def test_review_lines_ends_in_mismatch_for_a_criterion_with_its_mutant_inline(
+    tmp_path,
+):
+    # This mirror is never git-initialized, so a version that reads the ref
+    # before the inline check raises or answers commit-unread, which this catches.
+    mirror = tmp_path / "unused-mirror"
+    commit = "f" * 40
+
+    inline_only = _spec_with(
+        "  - claim: c1\n    witness: w1\n    mutant:\n"
+        "      file: a.py\n      find: INLINE_FIND_ONE\n"
+    )
+    inline_lines = _no_raise(
+        lambda: mutants.review_lines(mirror, commit, inline_only, "base"),
+        label="a criterion with its mutant inline",
+    )
+    assert inline_lines == [_HEADER, _GUIDANCE, _MISMATCH]
+
+    # Mixed criteria: one declares its mutant inline, one does not. The call
+    # still ends in the three fixed lines, with no count or no-mutant line.
+    mixed = _spec_with(
+        "  - claim: c1\n    witness: w1\n    mutant:\n"
+        "      file: a.py\n      find: INLINE_FIND_TWO\n"
+        "  - claim: c2\n    witness: w2\n"
+    )
+    mixed_lines = _no_raise(
+        lambda: mutants.review_lines(mirror, commit, mixed, "base"),
+        label="one criterion inline beside one plain criterion",
+    )
+    assert mixed_lines == [_HEADER, _GUIDANCE, _MISMATCH]
+
+    # No criterion is inline: the call still reaches `attach_mutants`, and a
+    # disclosed mutant still ends in `disclosed`, not `mismatch` or `passes`.
+    plain_mirror = _bare(tmp_path)
+    plain_base = _flat_commit(plain_mirror, {"a.py": b"plain\n"}, "base")
+    disclosed_commit = _flat_commit(
+        plain_mirror,
+        {"TE-1.yaml": b"w1:\n  file: a.py\n  find: BODY_SENTINEL\n"},
+        "mutants: disclosed",
+    )
+    no_inline = _spec_with(
+        "  - claim: c1\n    witness: w1\n", body="the literal BODY_SENTINEL is here"
+    )
+    disclosed_lines = _no_raise(
+        lambda: mutants.review_lines(
+            plain_mirror, disclosed_commit, no_inline, plain_base
+        ),
+        label="no inline mutant, with a disclosed find on the ref",
+    )
+    assert disclosed_lines == [_HEADER, _GUIDANCE, _count("w1", 0), _DISCLOSED]
+
+
 def _checkout_commit(repo: Path, files: dict[str, str], message: str) -> str:
     """One commit on `repo`'s current branch, writing `files` (repo-relative
     paths) and committing everything."""
