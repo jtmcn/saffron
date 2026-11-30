@@ -4,7 +4,7 @@ title: "`reconcile` never asks about a kept `ORPHANED` row with a pull request, 
 status: open
 tier: 2
 filed: 2026-11-27
-specs: []
+specs: [SA-0462]
 prs: []
 commits: []
 cites: [§4.1]

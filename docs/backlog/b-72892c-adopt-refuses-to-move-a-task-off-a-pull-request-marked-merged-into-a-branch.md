@@ -4,7 +4,7 @@ title: "`saffron adopt` refuses to move a task off a pull request GitHub marked 
 status: open
 tier: 2
 filed: 2026-11-29
-specs: []
+specs: [SA-0462]
 prs: [1362, 1363]
 commits: []
 cites: [§5.7]

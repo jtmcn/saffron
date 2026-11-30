@@ -954,13 +954,16 @@ A bound can cut an IMPLEMENT turn with nothing committed: the turn ceiling, the 
 clock or the turn's own budget cap. A turn so cut, with nothing recovered by salvage or checkpoint, also
 ends here. It does so the first time at a `spec_sha`, so the spec re-queues once. Its cell is torn down as
 usual, so `saffron gc` has nothing to reclaim. The second such cut ends `NOT_IMPLEMENTED`.
+A row that carries a pull request keeps it, and only a merge of that pull request
+moves it to `MERGED` (`SA-0462`).
 
 **Ratify**: What the operator does to a proposed `touches` set at `SCOPE_REVIEW`.
 _Avoid_: "approve" (reserved for PRs), "confirm", "sign off".
 
 **Pull request**: The draft PACKAGE opens on a task's branch. The operator
 approves it by marking it ready, and reconcile records what GitHub then did with
-it.
+it. Reconcile reads a merge only once the default branch holds its merge commit
+(`SA-0462`).
 
 **Approve**: What the operator does to a pull request in GitHub by marking PACKAGE's
 draft ready. Reconcile records it as `APPROVED`. Approval admits a task to the merge
@@ -986,14 +989,15 @@ and a green re-gate under `saffron adopt` moves it to `READY_FOR_REVIEW`
 request to a spec's newest task that carries none. That task is `NOT_IMPLEMENTED`,
 `READY_FOR_REVIEW`, `EXHAUSTED`, `MERGE_FAILED`, `REBUTTAL_UNJUDGED`,
 `REVIEW_INCOMPLETE` or `ORPHANED` (`SA-0429`, `SA-0455`). It also takes a task that already carries
-that same pull request. Adopt records the pull request's head as the task's
+that same pull request. It replaces another carried pull request only when that one merged off
+the default branch, by a merge commit the default branch lacks (`SA-0462`). Adopt records the pull request's head as the task's
 pushed sha, unless a `READY_FOR_REVIEW` task already holds one. It re-gates a task in any of those states but
 `READY_FOR_REVIEW`, and a green re-gate of that head moves the task to
 `READY_FOR_REVIEW` (`SA-0313`). In a stack batch that move also makes the task the
 batch's top layer, if it ran after every layer. Otherwise adopt prints that no end
 review reads it (`SA-0373`). Without the move the state stays, and adopt can run
 again on the same pull request. `reconcile` then asks GitHub about it, unless the
-task stayed `MERGE_FAILED` or `ORPHANED`. A merge makes the task `MERGED` and admits its
+task stayed `MERGE_FAILED`. A merge makes the task `MERGED` and admits its
 dependents (`SA-0264`). Adopt records a `REBUTTAL_UNJUDGED` or `REVIEW_INCOMPLETE`
 task's head in no state (`SA-0429`, `SA-0455`). The task is then no stack base until
 a green re-gate moves it.
