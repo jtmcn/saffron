@@ -175,6 +175,7 @@ acceptance:
     wrong_versions:
       - "The comment keeps its base second line, naming `_stale_push_state`, `reconcile` and `phases/package.py`."
       - "The comment adds `cli._adopt` to the base list."
+      - "The comment names `_stale_push_state` alone."
       - "The comment names `_adopt`, `_outcome_facts` and `push_unpackaged_work`, the functions outside `scheduler.py` that read the set."
       - "The comment names the importing modules: `reconcile`, `cli`, `migrate` and `package`."
       - "The whole comment is deleted, its first line included."
@@ -182,7 +183,7 @@ acceptance:
       - set: the readers of `STALE_PUSH_STATES` at base
         members:
           - member: "`_stale_push_state`"
-            driven_by: "The comment keeps its base second line, naming `_stale_push_state`, `reconcile` and `phases/package.py`."
+            driven_by: "The comment names `_stale_push_state` alone."
           - member: "`reconcile`, its importing module"
             driven_by: "The comment keeps its base second line, naming `_stale_push_state`, `reconcile` and `phases/package.py`."
           - member: "`package`, its importing module"
@@ -425,7 +426,8 @@ a double that records the sha it was handed.
 **Find the readers in the comment witness from the source.** Use `ast`
 over `saffron/**/*.py`. A module counts when an `ImportFrom` of
 `saffron.scheduler` names `STALE_PUSH_STATES`, by its stem. A function
-in any of those modules counts when its body names it, by its name.
+in any module under `saffron/`, `scheduler.py` included, counts when its
+body holds an `ast.Name` with that id, by its name.
 Assert only that the set is not empty. Never assert that a given module
 is in it, since sibling `SA-0462` edits `cli.py` and `reconcile.py`. Read the comment as the block of
 `#` lines directly above the line starting `STALE_PUSH_STATES =`. Match a
