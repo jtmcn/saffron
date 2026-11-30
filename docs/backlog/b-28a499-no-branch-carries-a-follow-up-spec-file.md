@@ -33,3 +33,4 @@ unreadable. A follow-up's spec file reaches a branch the stack carries.
 ## Record
 
 - 2026-11-28: filed from the spec loop's run 87.
+- 2026-11-30: recurred in finish 113. It wrote `SA-0460` and `SA-0461` to `finish/113/ran/` and left both out of its commit. `driver.py record SA-0461` then called the branch's copy unreadable. Run 89's step 5 put `SA-0461` in `done/` by hand.
