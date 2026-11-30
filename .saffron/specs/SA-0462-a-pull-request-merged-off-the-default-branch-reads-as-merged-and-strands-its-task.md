@@ -65,12 +65,13 @@ acceptance:
       default branch moves the row whether or not its merge commit is
       present. It also covers a failed compare and an unknown compare status.
       So does a `gh repo view` that fails, prints no JSON, prints a list, or
-      names a null default branch. So does a `pr_url` the check cannot split
+      answers a null `defaultBranchRef` or a null name inside it. So does a `pr_url` the check cannot split
       into a repo url, with no pull number at its end or no owner and repo in its path.
       The witness's default branch is not `main`.
     witness: tests/test_reconcile.py::test_a_pull_request_merged_off_the_default_branch_leaves_its_task_as_it_was
     wrong_versions:
       - "A `MERGED` answer moves the row whatever its base, as at base."
+      - "The result names the default branch rather than the base the pull request merged into."
       - "A base other than the default branch leaves the row, whatever the compare answers, so a landed stack layer never moves."
       - "The check compares the pull request's head commit, not its merge commit, so a squash merge into another base reads as off the default branch."
       - "A failed compare reads as on the default branch, so the row moves."
@@ -117,7 +118,7 @@ acceptance:
             driven_by: "A missing merge commit on a merge into another base reads as on the default branch."
           - member: "`gh repo view` fails"
             driven_by: "A default branch `gh` cannot name reads as `main`."
-          - member: "`gh repo view` prints no JSON, a list, or a null `defaultBranchRef`"
+          - member: "`gh repo view` prints no JSON, a list, a null `defaultBranchRef`, or a null name inside it"
             driven_by: "A `gh repo view` body that is not JSON, or not the expected shape, raises out of the loop."
           - member: "a `pr_url` with no pull number at its end, or no owner and repo in its path"
             driven_by: "The url split raises out of the loop on a `pr_url` it cannot split."
@@ -143,6 +144,8 @@ acceptance:
             driven_by: "A row left off the default branch still has its merged head recorded."
           - member: out of the unasked list
             driven_by: "A row left off the default branch is also counted unasked."
+          - member: named in the result with the base it merged into
+            driven_by: "The result names the default branch rather than the base the pull request merged into."
     positive_case: >-
       The same call moves the on-default, `behind`, `identical` and squash
       rows to `MERGED` and reads a merged head on each, through the same
@@ -206,9 +209,9 @@ acceptance:
           - member: "`ORPHANED` with no `pr_url`"
             driven_by: "An `ORPHANED` row is asked even with no `pr_url`."
     positive_case: >-
-      The fake `gh` records every url it is asked about. The same list that
-      holds no call for the bare `ORPHANED` row holds one for each row with a
-      `pr_url`, and the call count equals the rows with one.
+      The fake `gh` records every url `gh pr view` is asked about. The same
+      list that holds no call for the bare `ORPHANED` row holds one for each
+      row with a `pr_url`, and that count equals the rows with one.
   - claim: >-
       `saffron adopt SA-NNNN <pr>` moves a spec's newest task off a carried
       pull request that GitHub reports `MERGED` into a branch whose merge
@@ -373,7 +376,8 @@ through it (`saffron/cli.py:2589`, `:3126`, `:3153`,
 1. **Check where a merge landed.** Take a `MERGED` answer for a row with
    no merged head recorded. Before `reconcile` writes anything, it learns
    whether the default branch holds the merge commit. Ask `gh pr view` for
-   `baseRefName` and `mergeCommit` beside the fields it asks now. Read the
+   `baseRefName` and `mergeCommit` beside the fields it asks now, and name
+   all six fields in `_pr_status`'s docstring. Read the
    default branch with `gh repo view <repo url> --json defaultBranchRef`,
    where the repo url is the pull request url with its `/pull/<n>` tail
    cut. When the base is the default branch, the row moves as today. Else
@@ -492,7 +496,11 @@ and `behind` for the merge commit.
 **`_gh_by_url` records `argv[3]` for every call** (`tests/test_cli.py:817-819`).
 A new `gh repo view` call enters `urls_asked` unless the fake filters on
 `gh pr view` first. A witness must not reject caching the default branch
-once per `reconcile` call, so count `gh pr view` calls alone.
+once per `reconcile` call, so count `gh pr view` calls alone. The same
+holds for `_FakeGh.calls` in `tests/test_reconcile.py`, which records
+`argv[3]` on every call. Its `sorted(gh.calls) == sorted(answers)` asserts
+beside a `MERGED` answer (`:1039`, `:1148`, `:1235`) compare `gh pr view`
+urls alone.
 
 **Make the fakes refuse what real `gh` refuses.** A `gh repo view` fake
 fails on an argument holding `/pull/`, as measured. A compare fake fails
