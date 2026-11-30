@@ -145,7 +145,10 @@ def _paragraph_citations(
     citation's names are its own clause's identifiers. Its clause runs from
     the previous citation in its sentence, or the sentence's start, to
     itself. An empty clause takes the names of the one before it in the
-    same sentence."""
+    same sentence. A backticked `/dev/null` with a range is a diff header's
+    name for no file. It makes no citation, and it clears the anchor and
+    both the open and the previous clause's names. A plain backticked
+    `/dev/null` with no range is read as if it were not written at all."""
     joined, forced_breaks = _join_paragraph(paragraph)
     spans = _sentence_spans(joined, forced_breaks)
     # A citation token holds no whitespace, so joining never moves a backtick pair.
@@ -176,7 +179,11 @@ def _paragraph_citations(
             end = int(m) if m else n
             range_end = match.end(3) if m else match.end(2)
             range_at = (content_offset + match.start(2), content_offset + range_end)
-            if path_part:
+            if path_part == "/dev/null":
+                last_path = None
+                clause_names = []
+                prev_clause_names = []
+            elif path_part:
                 if _is_path_shaped(path_part, suffixes):
                     last_path = path_part
                     is_citation = True
@@ -184,7 +191,7 @@ def _paragraph_citations(
             else:
                 is_citation = True
                 cite_path, cite_start, cite_end = last_path, n, end
-        elif _is_path_shaped(content, suffixes):
+        elif content != "/dev/null" and _is_path_shaped(content, suffixes):
             last_path = content
         if is_citation:
             names = clause_names if clause_names else prev_clause_names

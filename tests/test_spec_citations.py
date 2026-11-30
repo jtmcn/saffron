@@ -950,3 +950,90 @@ def test_a_citation_no_single_construct_it_names_holds_is_refused_at_its_own_com
     assert held[nested_second] == "_state"
     assert text.index("mod/order.py:33") not in held
     assert held[text.index("mod/order.py:1-4")] == "package"
+
+
+def test_a_dev_null_token_is_no_citation_and_anchors_no_bare_one(cite_repo):
+    """b-296f38: a diff header prints `/dev/null` for a new file's old side.
+    A backticked `/dev/null` with a range is that header, not a citation, and
+    it clears the paragraph's anchor and the sentence's accumulated names. A
+    plain backticked `/dev/null` with no range is read as if absent."""
+    from saffron.spec_citations import (
+        citation_count_and_defects,
+        citation_defects,
+        citations_held_at,
+    )
+
+    repo, base = cite_repo
+
+    paragraphs = [
+        # 1: the three range forms, a span, a single line and line 0.
+        "The diff header writes `/dev/null:203-251` for a new file's old "
+        "side. It then writes `/dev/null:5` for one line. A bare "
+        "`/dev/null:0` is a wrong line too.",
+        # 2: a missing file under pkg/, and the three near misses.
+        "The loop cites `pkg/missing.py:3` for the check. It also cites "
+        "`/dev/zero:4` and `/dev/null.py:5`. Then `pkg/dev/null:6` closes "
+        "it.",
+        # 3: a real path, then a ranged /dev/null, then a bare citation.
+        "The file `pkg/other.py` holds config. Then `/dev/null:200-201` "
+        "appears. A citation at `:4` follows.",
+        # 4: a plain /dev/null with no real path before it, then a bare one.
+        "A plain `/dev/null` appears here. Then `:3` closes it.",
+        # 5: a ranged /dev/null with no real path before it, then a bare one.
+        "A ranged `/dev/null:10-20` appears. Then `:6` closes it.",
+        # 6: a real path, a plain /dev/null, then a bare citation the plain
+        # token's unchanged anchor sends past the three-line file.
+        "The file `pkg/other.py` holds config. A plain `/dev/null` sits "
+        "here. Then `:5` overruns it.",
+        # 7: a real path, a plain /dev/null, then a name and a bare range.
+        "The module `mod/lib.py` holds the helpers. A plain `/dev/null` "
+        "appears. The function `_diff` returns it at `:4-6`.",
+        # 8: a name, a /dev/null at line 0, then a second name and an
+        # explicit citation: the token discards the first name.
+        "The helper `_diff`, then `/dev/null:0`, then `bar` cited at "
+        "`mod/lib.py:21`, all in one sentence here.",
+        # 9: a name, then a ranged /dev/null, then an explicit citation
+        # with no name left at all.
+        "The helper `_diff` appears, then `/dev/null:100-101` clears it, "
+        "and `mod/lib.py:21` is cited with no name left.",
+        # 10: a held citation, then a ranged /dev/null, then an explicit
+        # citation whose name was cleared along with it.
+        "The helper `_diff` is cited at `mod/lib.py:4-6`, then "
+        "`/dev/null:100-101` clears it, and `mod/lib.py:21` is cited with "
+        "no name left.",
+        # 11: a name, a plain /dev/null, then a citation still held by it.
+        "The helper `_diff` appears, then a plain `/dev/null` sits here, "
+        "and `mod/lib.py:4-6` is cited with no name of its own.",
+        # 12: the eleventh with a second name that opens no construct.
+        "The helper `_diff` appears, then a plain `/dev/null` sits here, "
+        "then `bar` is named, and `mod/lib.py:4-6` is cited with no name "
+        "of its own.",
+    ]
+    text = "\n\n".join(paragraphs)
+
+    count, defects = citation_count_and_defects(repo, base, text)
+    expected = [
+        f"pkg/missing.py:3: no such file at {base}",
+        f"/dev/zero:4: no such file at {base}",
+        f"/dev/null.py:5: no such file at {base}",
+        f"pkg/dev/null:6: no such file at {base}",
+        ":4: no path named earlier in its paragraph",
+        ":3: no path named earlier in its paragraph",
+        ":6: no path named earlier in its paragraph",
+        f"pkg/other.py:5: pkg/other.py has 3 lines at {base}",
+    ]
+    assert count == 15
+    assert [str(d) for d in defects] == expected
+    assert [str(d) for d in citation_defects(repo, base, text)] == expected
+
+    held = citations_held_at(repo, base, text)
+    bare = text.index(":4-6")  # paragraph 7's bare range, held by `_diff`
+    first = text.index("mod/lib.py:4-6", bare)  # paragraph 10
+    second = text.index("mod/lib.py:4-6", first + 1)  # paragraph 11
+    third = text.index("mod/lib.py:4-6", second + 1)  # paragraph 12
+    assert held == {
+        bare: "_diff",
+        first: "_diff",
+        second: "_diff",
+        third: "_diff",
+    }
