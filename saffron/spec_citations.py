@@ -68,6 +68,8 @@ class Rewrite(NamedTuple):
 
 _BACKTICK = re.compile(r"`([^`]+)`")
 _CITE_CONTENT = re.compile(r"^([^:\s]*):(\d+)(?:-(\d+))?$")
+# A diff header's side for a file that does not exist.
+_NO_FILE = "/dev/null"
 # Approximate: a wrong split can cost a false refusal or a false pass.
 _SENTENCE_END = re.compile(
     r'[.!?](?=\s+[A-Z0-9`"]|\s*$)' r'|[.!?]\*\*(?=\s+[A-Z0-9`"*])'
@@ -179,7 +181,7 @@ def _paragraph_citations(
             end = int(m) if m else n
             range_end = match.end(3) if m else match.end(2)
             range_at = (content_offset + match.start(2), content_offset + range_end)
-            if path_part == "/dev/null":
+            if path_part == _NO_FILE:
                 last_path = None
                 clause_names = []
                 prev_clause_names = []
@@ -191,7 +193,7 @@ def _paragraph_citations(
             else:
                 is_citation = True
                 cite_path, cite_start, cite_end = last_path, n, end
-        elif content != "/dev/null" and _is_path_shaped(content, suffixes):
+        elif content != _NO_FILE and _is_path_shaped(content, suffixes):
             last_path = content
         if is_citation:
             names = clause_names if clause_names else prev_clause_names

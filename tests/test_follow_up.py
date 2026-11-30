@@ -2054,6 +2054,12 @@ def test_a_draft_citing_only_dev_null_is_minted_with_no_send_back(
         group_near_miss,
         group_near_miss,
     ]
+    resent = [p for g, p in write_calls if g == group_missing][1]
+    sha = built.shas["H2"]
+    assert (
+        f"1 citation(s) do not resolve: src/missing.py:3: no such file at {sha}"
+        in resent
+    )
     assert pooled == []
     assert len(candidates) == 3
 
