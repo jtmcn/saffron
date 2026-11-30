@@ -47,9 +47,9 @@ forbidden:
   - tests/test_mutants.py
   - tests/test_constant_mutants.py
   - tests/test_mutant_command.py
-budget_usd: 15
+budget_usd: 20
 max_attempts: 3
-max_turns: 45
+max_turns: 90
 acceptance:
   - claim: >-
       `saffron/agents/prompts/turns/spec-review-mutants.md`'s `unreadable-file`

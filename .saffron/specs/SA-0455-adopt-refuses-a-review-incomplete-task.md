@@ -263,7 +263,7 @@ with no url, and its push was recorded in `REVIEW_INCOMPLETE`.
   `REBUTTAL_UNJUDGED` as a pushed row that reads as refused. Backlog item
   b-ce832b owns that text.
 - **The stack layer.** `_adopted_stack_layer` reads no task state
-  (`saffron/cli.py:3212-3240`). `SA-0429`'s stack-layer witness holds it,
+  (`saffron/cli.py:3233-3261`). `SA-0429`'s stack-layer witness holds it,
   and no wrong version tells this state apart there.
 - **A repeat red adopt, and a fold of what `_adopt` writes.** `SA-0429`
   drove both for its states. This spec's witnesses drive neither for this
