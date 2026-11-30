@@ -401,9 +401,9 @@ def test_review_lines_name_each_refusal_in_fixed_words_and_no_mutants_text(tmp_p
 
 
 def test_unreadable_file_carries_guidance_s_own_amnesty_clause(tmp_path):
-    # Read once from `_GUIDANCE`, not hand-typed a second time.
+    # Taken from `_GUIDANCE`, so the two lines are compared and not typed alike.
     amnesty = _GUIDANCE.split("commit the host cannot read ", 1)[1]
-    assert _GUIDANCE.endswith(amnesty)
+    assert amnesty
 
     mirror = _bare(tmp_path)
     base_with_dir = _flat_commit(
