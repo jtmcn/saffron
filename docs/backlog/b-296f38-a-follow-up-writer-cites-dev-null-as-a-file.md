@@ -1,11 +1,12 @@
 ---
 id: b-296f38
 title: "The follow-up writer cites `/dev/null:203-251`, a new file's diff header, so its draft goes back for an unresolved citation"
-status: open
+status: done
 tier: 3
 filed: 2026-11-28
+closed: 2026-11-30
 specs: [SA-0456]
-prs: []
+prs: [1369]
 commits: []
 cites: [§5.7]
 related: [b-4a9207]
@@ -31,3 +32,4 @@ diff header rather than a missing file.
 ## Record
 
 - 2026-11-28: filed from the spec loop's run 87.
+- 2026-11-30: done by `SA-0456` in the spec loop's run 89, PR #1369.

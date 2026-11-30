@@ -29,3 +29,4 @@ A pull request with a held blocker carries a mark `driver.py record` and
 ## Record
 
 - 2026-10-27: filed from the spec loop's run 49.
+- 2026-11-30: recurred in the spec loop's run 89. `SA-0455`'s REBUT kept one adequacy blocker as confirmed on a `preserves` criterion. It dropped the `new_failures == 0` conjunct, a line the diff never wrote. Both seats on #1367 showed the mutant equivalent, since `run_regate` returns 0 only after zero new failures.

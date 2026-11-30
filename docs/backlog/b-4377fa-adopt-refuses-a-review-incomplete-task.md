@@ -1,11 +1,12 @@
 ---
 id: b-4377fa
 title: "`saffron adopt` refuses a task in `REVIEW_INCOMPLETE`, so a by-hand pull request for it cannot be named as the task's own"
-status: open
+status: done
 tier: 2
 filed: 2026-11-28
+closed: 2026-11-30
 specs: [SA-0455]
-prs: []
+prs: [1367]
 commits: []
 cites: [§5.7]
 related: [b-bece8b, b-ce832b, b-910cef]
@@ -34,3 +35,4 @@ refusals. Adoption did not follow. b-bece8b is the same refusal for
 ## Record
 
 - 2026-11-28: filed from the spec loop's run 87.
+- 2026-11-30: done by `SA-0455` in the spec loop's run 89, PR #1367. Finish 113's follow-up `SA-0461` (#1372) then made `saffron/record/migrate.py` import `STALE_PUSH_STATES` rather than keep its own copy.

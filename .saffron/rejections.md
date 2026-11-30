@@ -3461,3 +3461,27 @@ critic's own, so they have no line.
   **Landed:** a review commit on #1363.
 - `SA-0446` (#1363): REBUT added a suppression for a lint rule the repo never
   enables. **Bucket 1** (b-8826cf). **Landed:** a review commit on #1363.
+
+## 2026-11-30, spec loop run 89 (#1367, #1368, #1369, #1370)
+
+- `SA-0455` (#1367): `migrate.py` copied `scheduler.STALE_PUSH_STATES`
+  under its own name, and nothing tied the two. **Bucket 2**. **Landed:** a
+  review commit on #1367 pinned them equal. Finish 113's follow-up
+  `SA-0461` (#1372) then imported the set.
+- `SA-0455` (#1367): two lines named `REVIEW_INCOMPLETE` but cited only the
+  older item. **Bucket 2**. **Landed:** a review commit on #1367.
+- `SA-0457` (#1368): the `attach_mutants_at` docstring said only `run_task`
+  refuses an inline mutant, which the diff made false. **Bucket 2**.
+  **Landed:** a review commit on #1368. Finish 113 drafted a revert of it
+  (b-651e80), which the operator dropped.
+- `SA-0457` (#1368): the mutants header claims a read of the ref on paths
+  that read nothing. **Bucket 2**. **Landed:** kept as b-e074df, since the
+  prompt file was forbidden.
+- `SA-0456` (#1369): the follow-up witness never read the resend prompt, so a
+  send-back with no citation reason passed it. **Bucket 3**. **Landed:** a
+  review commit on #1369.
+- `SA-0456` (#1369): `"/dev/null"` was written out twice in one function.
+  **Bucket 2**. **Landed:** a review commit on #1369.
+- `SA-0458` (#1370): the witness asserted a string's own tail as its suffix,
+  and a comment denied a copy the file holds. **Bucket 3**. **Landed:** a
+  review commit on #1370.

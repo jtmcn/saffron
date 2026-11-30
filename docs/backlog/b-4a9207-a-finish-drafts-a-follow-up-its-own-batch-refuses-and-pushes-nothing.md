@@ -81,3 +81,4 @@ gate that failed.
   suite. The log does not name the violation, and the finish pooled all four
   findings.
 - 2026-11-29: finish 112 drafted `SA-0457` to `SA-0459`. Its batch refused all three, since their touches overlap open #1363. `SA-0460`'s writer hit its budget cap with no output. Nothing ran. Step 5 of the spec loop's run 88 queued `SA-0457` and `SA-0458` by hand.
+- 2026-11-30: finish 113 ran both its follow-ups green, `SA-0460` (#1371) and `SA-0461` (#1372). It also pushed its finishing layer as #1373. The operator dropped `SA-0460` under b-651e80.

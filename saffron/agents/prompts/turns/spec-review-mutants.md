@@ -11,7 +11,7 @@ A spec whose change is new code rightly declares no mutant. A mutants file or mu
 - {witness}: a mutant whose find text occurs {count} time(s) in its file at this base.
 
 ## unreadable-file
-- {witness}: a mutant whose file cannot be read here.
+- {witness}: a mutant whose file cannot be read here, which is the host's to fix, and never a reason to revise the spec.
 
 ## passes
 The host's check of these mutants against the criteria passes.

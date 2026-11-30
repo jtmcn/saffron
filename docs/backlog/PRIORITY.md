@@ -231,14 +231,13 @@ batch's exempt set misses the base's lower layers. A held lock counts as an
 abort. The pool walk reads a refused name as a held /24. The cell runtime
 wedges until a reboot.
 
-**Placed 2026-11-28**, from the spec loop's run 87: **b-4377fa**. `saffron
-adopt` refuses a `REVIEW_INCOMPLETE` task, so a by-hand pull request for it
-stays unnamed.
-
 **Placed 2026-11-29**, from the spec loop's run 88: **b-f91b7b**, **b-72892c**
 and **b-3e49f0**. A restack push made GitHub close a child as merged. `adopt`
 cannot move a task off that pull request. The end review diffed a layer from
 its ledger parent, past an unowned layer.
+
+**Placed 2026-11-30**, from the spec loop's run 89: **b-651e80**. A finish's
+follow-up put back a docstring its spec had made false, and pinned it.
 
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**36**~~, ~~**37**~~, ~~**38**~~, ~~**48**~~, ~~**52**~~, ~~**60**~~, ~~**72**~~, ~~**103**~~, ~~**104**~~, ~~**113**~~, ~~**135**~~, ~~**138**~~, ~~**142**~~, ~~**144**~~, ~~**146**~~, ~~**147**~~, ~~**148**~~, ~~**149**~~, ~~**152**~~, ~~**153**~~.
@@ -247,7 +246,7 @@ its ledger parent, past an unowned layer.
 - ~~**b-b0cd68**~~, ~~**b-bff670**~~, ~~**b-c375d6**~~, ~~**b-e0cd57**~~, ~~**b-2e7c4d**~~, ~~**b-38d45f**~~, ~~**b-47659f**~~, ~~**b-66d1c3**~~, ~~**b-78ccc7**~~, ~~**b-00534f**~~, ~~**b-209696**~~, ~~**b-23a149**~~, ~~**b-60ff2e**~~, ~~**b-970f53**~~, ~~**b-c94a2f**~~, ~~**b-0a08bf**~~, ~~**b-2247dd**~~, ~~**b-4e1b6d**~~, ~~**b-708c8a**~~, ~~**b-8e30bd**~~.
 - ~~**b-a1d649**~~, ~~**b-e0e1cf**~~, ~~**b-5df2a7**~~, ~~**b-cf50dc**~~, ~~**b-52e670**~~, ~~**b-e9153f**~~, ~~**b-9efbe2**~~, ~~**b-f5ceaf**~~, ~~**b-cd1566**~~, ~~**b-bba47a**~~, ~~**b-d31930**~~, ~~**b-2da959**~~, ~~**b-f73cd0**~~, ~~**b-998bb7**~~, ~~**b-781ea4**~~, ~~**b-a68b24**~~, ~~**b-009d51**~~, ~~**b-1b05be**~~, ~~**b-b9365d**~~, ~~**b-8e12c1**~~.
 - ~~**b-549012**~~, ~~**b-719346**~~, ~~**b-e0044f**~~, ~~**b-e9dd4c**~~, ~~**b-3cf039**~~, ~~**b-7c118b**~~, ~~**b-c5da95**~~, ~~**b-31e3c8**~~, ~~**b-3df181**~~, ~~**b-879e72**~~, ~~**b-c7858c**~~, ~~**b-cbb6e7**~~, ~~**b-d1c277**~~, ~~**b-c12d39**~~, ~~**b-16c819**~~, ~~**b-96508a**~~, ~~**b-1b5747**~~, ~~**b-d9a027**~~, ~~**b-c7fd81**~~, ~~**b-0f5493**~~.
-- ~~**b-18fa39**~~, ~~**b-27bacc**~~, ~~**b-c9a913**~~, ~~**b-c2f264**~~, ~~**b-65eb8f**~~, ~~**b-f7db70**~~, ~~**b-7a70fd**~~, ~~**b-ef8543**~~, ~~**b-2bc0d5**~~, ~~**b-a714d2**~~, ~~**b-d9ed45**~~, ~~**b-bc8343**~~, ~~**b-0add4c**~~, ~~**b-71f95f**~~, ~~**b-fe3488**~~, ~~**b-ffb930**~~, ~~**b-055fa3**~~, ~~**b-66e82d**~~, ~~**b-a9ee32**~~, ~~**b-216235**~~.
+- ~~**b-18fa39**~~, ~~**b-27bacc**~~, ~~**b-c9a913**~~, ~~**b-c2f264**~~, ~~**b-65eb8f**~~, ~~**b-f7db70**~~, ~~**b-7a70fd**~~, ~~**b-ef8543**~~, ~~**b-2bc0d5**~~, ~~**b-a714d2**~~, ~~**b-d9ed45**~~, ~~**b-bc8343**~~, ~~**b-0add4c**~~, ~~**b-71f95f**~~, ~~**b-fe3488**~~, ~~**b-ffb930**~~, ~~**b-055fa3**~~, ~~**b-66e82d**~~, ~~**b-a9ee32**~~, ~~**b-216235**~~, ~~**b-4377fa**~~.
 - Closed as wontfix: **b-8d5e55**, **b-593d50**.
 
 ### Tier 3 — real, not urgent
@@ -528,7 +527,11 @@ and **b-69f30d**. The driver's raised-kill pattern is not the policy's.
 `check` prices a fixed generated file at the median overrun. A comment misses
 a reader of `STALE_PUSH_STATES`.
 
-**Placed 2026-11-28**, from the spec loop's run 87: **b-03a5c6**, **b-296f38**,
+**Placed 2026-11-30**, from the spec loop's run 89: **b-e074df** and
+**b-67ab3a**. The mutants header claims a read that never ran. Dropping a
+layer of a linked stack takes an unstack by hand.
+
+**Placed 2026-11-28**, from the spec loop's run 87: **b-03a5c6**, ~~**b-296f38**~~,
 ~~**b-5a7610**~~, ~~**b-9fef65**~~, ~~**b-5085c4**~~, ~~**b-b6f5ad**~~, **b-28a499** and
 **b-108438**.
 `saffron mutant` counts a find at HEAD. The follow-up writer cites

@@ -1599,6 +1599,67 @@ def test_migrate_keeps_a_kept_rebuttal_unjudged_or_orphaned_rows_own_push_trust(
         into.close()
 
 
+def test_migrate_keeps_a_kept_review_incomplete_rows_own_state_and_push_trust(
+    tmp_path,
+):
+    """A kept `REVIEW_INCOMPLETE` row migrates like `REBUTTAL_UNJUDGED` and
+    `ORPHANED` already do (b-4377fa). `_seeded_kept_adopt` only special
+    cases `REBUTTAL_UNJUDGED`'s own order, so each row here is seeded by
+    hand in `_adopt`'s order: the url, then the head untrusted. One row's
+    first push landed while already `REVIEW_INCOMPLETE`, `SA-0438`'s own
+    shape. The other's first push landed while `REVIEWING`. A kept
+    `ORPHANED` control still folds to its own `pushed_in_state`."""
+    keys = {}
+
+    source_a = tmp_path / "SA-RI1-source.db"
+    ledger = Ledger(source_a)
+    task_a = _minimal(ledger, "SA-RI1")
+    ledger.set_task_state(task_a, "REVIEW_INCOMPLETE")
+    ledger.record_push(task_a, "1" * 40)
+    ledger.adopt_pull_request(task_a, "https://x/88")
+    ledger.record_push(task_a, "2" * 40, trusted=False)
+    keys["SA-RI1"] = (source_a, _key(ledger, task_a))
+    ledger.close()
+
+    source_b = tmp_path / "SA-RI2-source.db"
+    ledger = Ledger(source_b)
+    task_b = _minimal(ledger, "SA-RI2")
+    ledger.set_task_state(task_b, "REVIEWING")
+    ledger.record_push(task_b, "1" * 40)
+    ledger.set_task_state(task_b, "REVIEW_INCOMPLETE")
+    ledger.adopt_pull_request(task_b, "https://x/88")
+    ledger.record_push(task_b, "2" * 40, trusted=False)
+    keys["SA-RI2"] = (source_b, _key(ledger, task_b))
+    ledger.close()
+
+    control_path = tmp_path / "SA-OC1-source.db"
+    keys["SA-OC1"] = (
+        control_path,
+        _seeded_kept_adopt(control_path, "SA-OC1", "ORPHANED"),
+    )
+
+    for spec_id, (source_path, key) in keys.items():
+        source_row = _raw_rows(source_path, _TASK_SQL, key)[0]
+
+        record = MemoryRecord()
+        result = migrate(source_path, record)
+        assert result.migrated == [key]
+        assert result.refused == []
+
+        package_facts = [f for f in record.read(key) if f.kind == "task_package"]
+        assert len(package_facts) == 1
+        assert package_facts[0].payload["state"] == source_row["state"]
+
+        fold_path = tmp_path / f"{spec_id}-fold.db"
+        into = Ledger(fold_path)
+        into.fold_task(key, record.read(key))
+        folded_row = _raw_rows(fold_path, _TASK_SQL, key)[0]
+
+        for column in ("state", "pr_url", "pushed_sha", "pushed_in_state", "branch"):
+            assert folded_row[column] == source_row[column], (spec_id, column)
+        into.close()
+
+
 def test_migrate_derives_a_package_state_for_every_state_adopt_cannot_keep(tmp_path):
     """`NOT_IMPLEMENTED` stays outside the kept set, and an empty `pr_url`
     still derives `MERGE_FAILED`, as before `b-619b7d`."""
@@ -1622,3 +1683,48 @@ def test_migrate_derives_a_package_state_for_every_state_adopt_cannot_keep(tmp_p
         assert migrate(source_path, record).migrated == [key]
         packages = [f for f in record.read(key) if f.kind == "task_package"]
         assert [f.payload["state"] for f in packages] == [derived], spec_id
+
+
+def test_migrates_untrusted_push_states_match_the_states_adopt_untrusts() -> None:
+    """Migrate's untrusting push states are the ones `_adopt` reads (b-4377fa)."""
+    from saffron import scheduler
+    from saffron.record import migrate
+
+    assert migrate.STALE_PUSH_STATES == scheduler.STALE_PUSH_STATES
+
+
+def test_migrate_reads_the_untrusted_push_states_rather_than_restating_them() -> None:
+    """Migrate imports `STALE_PUSH_STATES` rather than restating it (SA-0455)."""
+    from saffron import scheduler
+    from saffron.record import migrate
+
+    assert migrate.STALE_PUSH_STATES is scheduler.STALE_PUSH_STATES
+    assert not hasattr(migrate, "_ADOPT_UNTRUSTED_PUSH_STATES")
+
+
+def test_outcome_facts_decides_the_untrusting_push_by_reading_the_imported_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`_outcome_facts` reads `migrate.STALE_PUSH_STATES` itself at call
+    time. It decides the push from whatever that name holds then, not
+    from a value spelled or captured elsewhere in the module."""
+    from saffron.record import migrate as migrate_module
+
+    monkeypatch.setattr(migrate_module, "STALE_PUSH_STATES", frozenset())
+
+    source_path = tmp_path / "stale-push-read.db"
+    ledger = Ledger(source_path)
+    task_id = _minimal(ledger, "SA-STALE")
+    ledger.set_task_state(task_id, "REBUTTAL_UNJUDGED")
+    ledger._db.execute(
+        "UPDATE tasks SET pr_url = ? WHERE task_id = ?",
+        ("https://example.invalid/pull/1", task_id),
+    )
+    ledger._db.commit()
+    key = _key(ledger, task_id)
+    ledger.close()
+
+    record = MemoryRecord()
+    assert migrate_module.migrate(source_path, record).migrated == [key]
+    pushes = [f for f in record.read(key) if f.kind == "task_push"]
+    assert pushes == []

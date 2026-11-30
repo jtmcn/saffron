@@ -60,7 +60,7 @@ acceptance:
       `unreadable-file` carries no such clause yet. Handed a criterion whose
       attached mutant names a file that is a directory at the review's own
       base, or one that is not UTF-8 there, `mutants.review_lines`
-      (`saffron/mutants.py:174-221`) still appends `unreadable-file`'s line
+      (`saffron/mutants.py:175-227`) still appends `unreadable-file`'s line
       for that criterion. It still judges the whole set with
       `attach_mutants` and still ends on `passes` when nothing else fails.
       After this change, `unreadable-file`'s own line ends on the same
@@ -75,7 +75,7 @@ acceptance:
 
 ## Context
 
-`saffron/mutants.py`'s `review_lines` (`saffron/mutants.py:174-221`)
+`saffron/mutants.py`'s `review_lines` (`saffron/mutants.py:175-227`)
 tells a spec review's own cell what the host found, checking the
 criteria's mutants against `refs/saffron/mutants`. That cell never
 holds the ref itself (module docstring, `saffron/mutants.py:1-9`). Its
@@ -142,8 +142,8 @@ amnesty attached: the same false signal `guidance` was written to end.
 `saffron/agents/prompts/turns/spec-review-mutants.md:14`'s own line
 gains a clause. It is the same clause `guidance` (line 5) already ends
 on: `, which is the host's to fix, and never a reason to revise the
-spec.` Keep `{witness}` the line's only slot. `_sections` (`saffron/mutants.py:160-164`)
-and `_line` (`saffron/mutants.py:170-171`) format this section exactly as they do
+spec.` Keep `{witness}` the line's only slot. `_sections` (`saffron/mutants.py:161-165`)
+and `_line` (`saffron/mutants.py:171-172`) format this section exactly as they do
 today. Nothing there needs to change.
 
 **The new witness.** Add a new test function to

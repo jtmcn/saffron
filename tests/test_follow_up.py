@@ -1953,6 +1953,117 @@ def test_a_draft_whose_citations_do_not_resolve_is_sent_back_once_then_minted_or
     assert writing == ["s1", "s3", "s4", "s5", "s6", "s7", "s8"]
 
 
+def test_a_draft_citing_only_dev_null_is_minted_with_no_send_back(
+    tmp_path, monkeypatch
+):
+    """b-296f38: a diff header's `/dev/null` is no citation at all, so a
+    draft that cites only one with a range resolves on its first write. A
+    draft citing a missing file still goes back to the writer once, in the
+    same call. So does a draft citing `pkg/dev/null`, a near miss whose own
+    defect line's text holds `/dev/null` as a substring: a send-back on it
+    is lost if anything downstream drops a cite line by that substring
+    instead of trusting the parse that already refused it."""
+    from saffron import follow_up, spec_review
+    from saffron.spec_citations import citation_defects
+
+    monkeypatch.setattr(spec_review, "SPEC_WRITER_SESSION_USD", 1.0)
+
+    built = _build(tmp_path)
+    stack = _stack(built)
+    key_102 = built.ledger.record_key(built.task_102)
+
+    group_null = _concern_group(key_102, "src/b.py", "claim-null")
+    group_missing = _concern_group(key_102, "src/b.py", "claim-missing")
+    group_near_miss = _concern_group(key_102, "src/b.py", "claim-near-miss")
+    groups = [group_null, group_missing, group_near_miss]
+
+    def _cited(id_: str, claim: str, body: str) -> str:
+        fields = {
+            "id": id_,
+            "title": "A layer's rate, re-read",
+            "type": "feature",
+            "budget_usd": 10.0,
+            "touches": ["src/b.py", "tests/test_b.py"],
+            "acceptance": [{"claim": claim, "witness": "tests/test_b.py::test_w0"}],
+        }
+        return _spec_text(fields, body=body)
+
+    null_body = "The diff header holds its old side at `/dev/null:10-20` here."
+    missing_body_1 = "The check reads `src/missing.py:3` for its shape."
+    missing_body_2 = "The check reads `src/b.py:2` for its shape instead."
+    near_miss_body_1 = "The check reads `pkg/dev/null:6` for its shape."
+    near_miss_body_2 = "The check reads `src/b.py:1` for its shape instead."
+
+    write_calls: list = []
+
+    def write(group, prompt):
+        write_calls.append((group, prompt))
+        n = sum(1 for g, _ in write_calls if g == group)
+        match = re.search(r"^id: (\S+)$", prompt, re.MULTILINE)
+        assert match is not None
+        candidate_id = match.group(1)
+        if group == group_null:
+            body = null_body if n == 1 else null_body + " again"
+            claim = "claim-null"
+        elif group == group_missing:
+            body = missing_body_1 if n == 1 else missing_body_2
+            claim = "claim-missing"
+        else:
+            body = near_miss_body_1 if n == 1 else near_miss_body_2
+            claim = "claim-near-miss"
+        text = _cited(candidate_id, claim, body)
+        return spec_review.SpecWriterSession(
+            text=text,
+            cost_usd=0.5,
+            error=None,
+            resets_at=None,
+            session_id=f"s{len(write_calls)}",
+            num_turns=2,
+            spec_sha=hash_artifact(text),
+        )
+
+    def cite(text: str) -> list[str]:
+        return [str(d) for d in citation_defects(built.mirror, built.shas["H2"], text)]
+
+    emitted: list = []
+    mint_calls: list = []
+    pooled: list = []
+
+    candidates = follow_up.write_follow_ups(
+        built.ledger,
+        stack,
+        batch_key=str(built.batch_id),
+        qualify=_qualify_stub([], groups, []),
+        write=write,
+        judge=_green_judge,
+        cite=cite,
+        mint=_mint_stub(built.ledger, built.repo_id, built.shas["base"], mint_calls),
+        mirror=built.mirror,
+        specs_dir=built.specs_dir,
+        repo_id=built.repo_id,
+        test_paths=["tests/**"],
+        cap_usd=50.0,
+        emit=emitted.append,
+        pooled=pooled,
+    )
+
+    assert [g for g, _ in write_calls] == [
+        group_null,
+        group_missing,
+        group_missing,
+        group_near_miss,
+        group_near_miss,
+    ]
+    resent = [p for g, p in write_calls if g == group_missing][1]
+    sha = built.shas["H2"]
+    assert (
+        f"1 citation(s) do not resolve: src/missing.py:3: no such file at {sha}"
+        in resent
+    )
+    assert pooled == []
+    assert len(candidates) == 3
+
+
 def test_the_writers_prompt_names_bug_and_feature_as_the_only_types(tmp_path):
     from saffron import follow_up, intake
 
