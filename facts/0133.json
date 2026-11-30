@@ -1,0 +1,1 @@
+{"at": "2026-11-30T13:01:48.495143+00:00", "batch_key": "113", "kind": "stack_finish", "payload": {"branch": "saffron/batch-113-finish", "head_sha": "4a4a1fd7078febada38ff837298f8a95508716a3", "pr_url": "https://github.com/jtmcn/saffron/pull/1373"}, "repo": "saffron", "task_key": "6c18f46a38b181ab9e94013c87083bfa"}
