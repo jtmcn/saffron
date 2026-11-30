@@ -236,6 +236,9 @@ and **b-3e49f0**. A restack push made GitHub close a child as merged. `adopt`
 cannot move a task off that pull request. The end review diffed a layer from
 its ledger parent, past an unowned layer.
 
+**Placed 2026-11-30**, from the spec loop's run 89: **b-651e80**. A finish's
+follow-up put back a docstring its spec had made false, and pinned it.
+
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**36**~~, ~~**37**~~, ~~**38**~~, ~~**48**~~, ~~**52**~~, ~~**60**~~, ~~**72**~~, ~~**103**~~, ~~**104**~~, ~~**113**~~, ~~**135**~~, ~~**138**~~, ~~**142**~~, ~~**144**~~, ~~**146**~~, ~~**147**~~, ~~**148**~~, ~~**149**~~, ~~**152**~~, ~~**153**~~.
 - ~~**158**~~, ~~**159**~~, ~~**168**~~, ~~**169**~~, ~~**171**~~, ~~**177**~~, ~~**b-122686**~~, ~~**b-606ea3**~~, ~~**b-60732c**~~, ~~**b-7c41e0**~~, ~~**b-afec7c**~~, ~~**b-b5f379**~~, ~~**b-f2a9d1**~~, ~~**b-044ae7**~~, ~~**b-08a36a**~~, ~~**b-17fb8b**~~, ~~**b-1c7019**~~, ~~**b-3e0dbe**~~, ~~**b-461729**~~, ~~**b-5d5b56**~~.
@@ -523,6 +526,10 @@ and **b-9bb8b7**. A spec missed the fixtures that pin the plan's sha. §5.3's
 and **b-69f30d**. The driver's raised-kill pattern is not the policy's.
 `check` prices a fixed generated file at the median overrun. A comment misses
 a reader of `STALE_PUSH_STATES`.
+
+**Placed 2026-11-30**, from the spec loop's run 89: **b-e074df** and
+**b-67ab3a**. The mutants header claims a read that never ran. Dropping a
+layer of a linked stack takes an unstack by hand.
 
 **Placed 2026-11-28**, from the spec loop's run 87: **b-03a5c6**, ~~**b-296f38**~~,
 ~~**b-5a7610**~~, ~~**b-9fef65**~~, ~~**b-5085c4**~~, ~~**b-b6f5ad**~~, **b-28a499** and
