@@ -4,7 +4,7 @@ title: "`saffron finish`'s end review diffs a layer from its task's parent in th
 status: open
 tier: 2
 filed: 2026-11-29
-specs: []
+specs: [SA-0464]
 prs: [1360, 1361, 1363]
 commits: []
 cites: []
