@@ -4,7 +4,7 @@ title: "After a kept adopt, a stale row's refusal says its latest run pushed not
 status: open
 tier: 3
 filed: 2026-11-29
-specs: []
+specs: [SA-0463]
 prs: []
 commits: []
 cites: []
