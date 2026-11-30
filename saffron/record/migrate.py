@@ -586,9 +586,13 @@ def _finding_facts(
 
 _PACKAGED = frozenset({"READY_FOR_REVIEW", "MERGE_FAILED", "EXHAUSTED"})
 
-# The two states a kept `saffron adopt` can leave with a `pr_url`
+# The three states a kept `saffron adopt` can leave with a `pr_url`
 # (`SA-0429`, `b-619b7d`). Kept in `task_package`'s `state` below.
-_ADOPT_KEPT_STATES = frozenset({"REBUTTAL_UNJUDGED", "ORPHANED"})
+_ADOPT_KEPT_STATES = frozenset({"REBUTTAL_UNJUDGED", "ORPHANED", "REVIEW_INCOMPLETE"})
+
+# The two `_ADOPT_KEPT_STATES` members a kept `saffron adopt` writes an
+# untrusting push for, the same order `_adopt` writes it (`STALE_PUSH_STATES`).
+_ADOPT_UNTRUSTED_PUSH_STATES = frozenset({"REBUTTAL_UNJUDGED", "REVIEW_INCOMPLETE"})
 
 
 def _outcome_facts(task: sqlite3.Row, one: _Maker) -> list[Fact]:
@@ -598,8 +602,8 @@ def _outcome_facts(task: sqlite3.Row, one: _Maker) -> list[Fact]:
     (`_ADOPT_KEPT_STATES`). A state `reconcile` moved it to is derived back
     from `pr_url`, so a merged task's package fact never claims `MERGED`.
 
-    A kept `REBUTTAL_UNJUDGED` row also gets an untrusting `task_push` fact,
-    the same order `_adopt` writes for a `STALE_PUSH_STATES` state. A kept
+    A kept `REBUTTAL_UNJUDGED` or `REVIEW_INCOMPLETE` row also gets an
+    untrusting `task_push` fact (`_ADOPT_UNTRUSTED_PUSH_STATES`). A kept
     `ORPHANED` row needs none: its own state already sets `pushed_in_state`
     right."""
     facts = []
@@ -624,7 +628,7 @@ def _outcome_facts(task: sqlite3.Row, one: _Maker) -> list[Fact]:
                 },
             )
         )
-        if state == "REBUTTAL_UNJUDGED":
+        if state in _ADOPT_UNTRUSTED_PUSH_STATES:
             facts.append(
                 one(
                     "task_push",

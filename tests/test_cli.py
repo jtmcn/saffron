@@ -4924,9 +4924,10 @@ def test_adopt_refuses_with_exit_one_and_writes_nothing(tmp_path, monkeypatch, c
         "MERGE_FAILED",
         "ORPHANED",
         "REBUTTAL_UNJUDGED",
+        "REVIEW_INCOMPLETE",
     }
     others = sorted(state for state in typing.get_args(TaskState) if state not in takes)
-    assert len(others) == 22
+    assert len(others) == 21
 
     carried = {}
     for i, state in enumerate(sorted(takes)):
@@ -5699,6 +5700,196 @@ def test_adopt_admits_a_rebuttal_unjudged_or_orphaned_tasks_child_only_after_a_g
             )
             == 0
         )
+
+        check = Ledger(ledger_path)
+        row = _task_row(check, parent_task)
+        assert row["state"] == "READY_FOR_REVIEW"
+        assert row["pr_url"] == adopted_url
+        assert row["pushed_sha"] == green_head
+
+        plain, plain_refusals = build_queue(specs_dir, repo_id, check)
+        stack, stack_refusals = build_queue(specs_dir, repo_id, check, stack=True)
+        assert [c.spec.id for c in plain] == [child_id]
+        assert plain_refusals == []
+        assert [c.spec.id for c in stack] == [child_id]
+        assert stack_refusals == []
+        assert stack[0].stack_base == StackBase(
+            spec_id=parent_id, task_id=parent_task, branch=branch
+        )
+
+        resolved = task._resolve_stacked_on(
+            check,
+            repo_id,
+            [parent_id],
+            mirror=tmp_path,
+            url="https://github.com/owner/repo",
+            spec_id=child_id,
+            gh=None,
+        )
+        assert resolved == (f"fetched-{branch}", branch)
+        assert branch in fetch_calls
+        check.close()
+
+
+def test_adopt_takes_a_review_incomplete_task_and_admits_its_child_only_after_a_green_regate(
+    tmp_path, monkeypatch, capsys
+):
+    """`REVIEW_INCOMPLETE` now re-gates like `REBUTTAL_UNJUDGED` and
+    `ORPHANED` (b-4377fa). An untrusted head keeps a `stack=True` scan
+    and the resolver from taking its child, until a green re-gate moves
+    the row to `READY_FOR_REVIEW`. The plain scan takes the child the
+    whole time. Three parent rows drive three kept outcomes. One pushed
+    in `REVIEW_INCOMPLETE` itself is kept by new failures. One pushed
+    earlier is kept by a decline. One with no push is kept by a
+    zero-failure re-gate of another head. A fresh green re-gate then
+    moves each row to `READY_FOR_REVIEW`."""
+    from saffron.scheduler import StackBase, build_queue
+
+    fetch_calls: list[str] = []
+
+    def _fake_fetch_parent_head(branch_arg, pushed_sha, **_kwargs):
+        fetch_calls.append(branch_arg)
+        return (f"fetched-{branch_arg}", branch_arg)
+
+    monkeypatch.setattr(task, "_fetch_parent_head", _fake_fetch_parent_head)
+
+    scenarios = (
+        ("pushed", "trusted", (None, 3)),
+        ("stale", "stale", (1, None)),
+        ("nopush", "none", (("9" * 40, 0), None)),
+    )
+
+    for i, (suffix, push_shape, (decline_outcome, failures)) in enumerate(scenarios):
+        specs_dir = tmp_path / f"specs-ri-{suffix}"
+        specs_dir.mkdir()
+        parent_id, child_id = f"SA-920{i}", f"SA-921{i}"
+        _write_parent_and_child(specs_dir, parent_id, child_id)
+        _, parent_sha = intake.load_spec(specs_dir / f"{parent_id}.md")
+
+        repo = _checkout_with_origin(
+            tmp_path, "https://github.com/owner/repo.git", dirname=f"co-ri-{suffix}"
+        )
+        home = tmp_path / f"home-ri-{suffix}"
+        home.mkdir()
+        ledger_path = home / "ledger.db"
+        ledger = _routed_ledger(ledger_path)
+        repo_id = _seed_repo(tmp_path, ledger, "https://github.com/owner/repo.git")
+        # An unrelated sibling task carrying its own url, so `carried_url`
+        # reading the wrong row's `pr_url` would not go unnoticed.
+        _seed_task(
+            ledger,
+            repo_id,
+            spec_id=f"SY-SIB-RI-{i}",
+            state="MERGED",
+            pr_url=f"https://github.com/owner/repo/pull/{810 + i}",
+        )
+        branch = f"saffron/{parent_id}"
+        # The stale shape pushes in `REVIEWING` first, then moves on.
+        parent_task = _seed_task(
+            ledger,
+            repo_id,
+            spec_id=parent_id,
+            state="REVIEWING" if push_shape == "stale" else "REVIEW_INCOMPLETE",
+            spec_sha=parent_sha,
+            branch=branch,
+        )
+        if push_shape == "trusted":
+            ledger.record_push(parent_task, "1" * 40)
+        elif push_shape == "stale":
+            ledger.record_push(parent_task, "2" * 40)
+            ledger.set_task_state(parent_task, "REVIEW_INCOMPLETE")
+        ledger.close()
+
+        kept_head = f"{i}a" * 20
+        pr_number = str(620 + i)
+        adopted_url = f"https://github.com/owner/repo/pull/{620 + i}"
+
+        monkeypatch.setattr(
+            cli,
+            "run_gh",
+            _fake_gh_names_a_pull_request(
+                adopted_url, head_branch=branch, number=pr_number, head_sha=kept_head
+            ),
+        )
+        kept_fake = _FakeRegate(
+            {
+                parent_task: decline_outcome
+                if failures is None
+                else (kept_head, failures)
+            }
+        )
+        monkeypatch.setattr(cli.regate, "run_regate", kept_fake)
+        assert (
+            cli.main(
+                [
+                    "--home",
+                    str(home),
+                    "adopt",
+                    parent_id,
+                    pr_number,
+                    "--repo",
+                    str(repo),
+                ]
+            )
+            == 0
+        )
+        assert kept_fake.calls == [parent_task]
+        assert "kept REVIEW_INCOMPLETE" in capsys.readouterr().out
+
+        check = Ledger(ledger_path)
+        row = _task_row(check, parent_task)
+        assert row["state"] == "REVIEW_INCOMPLETE"
+        assert row["pr_url"] == adopted_url
+        assert row["pushed_sha"] == kept_head
+        assert row["pushed_in_state"] is None
+
+        plain, plain_refusals = build_queue(specs_dir, repo_id, check)
+        stack, stack_refusals = build_queue(specs_dir, repo_id, check, stack=True)
+        assert [c.spec.id for c in plain] == [child_id]
+        assert plain_refusals == []
+        assert [c.spec.id for c in stack] == []
+        stack_reasons = {r.path.stem: (r.kind, r.reason) for r in stack_refusals}
+        assert set(stack_reasons) == {child_id}
+        kind, reason = stack_reasons[child_id]
+        assert kind == "depends_on"
+        assert parent_id in reason
+        with pytest.raises(task._StackingRefused):
+            task._resolve_stacked_on(
+                check,
+                repo_id,
+                [parent_id],
+                mirror=tmp_path,
+                url="https://github.com/owner/repo",
+                spec_id=child_id,
+                gh=None,
+            )
+        check.close()
+
+        green_head = f"{i}f" * 20
+        monkeypatch.setattr(
+            cli,
+            "run_gh",
+            _fake_gh_names_a_pull_request(
+                adopted_url, head_branch=branch, number=pr_number, head_sha=green_head
+            ),
+        )
+        green_fake = _FakeRegate({parent_task: (green_head, 0)})
+        monkeypatch.setattr(cli.regate, "run_regate", green_fake)
+        assert (
+            cli.main(
+                [
+                    "--home",
+                    str(home),
+                    "adopt",
+                    parent_id,
+                    pr_number,
+                    "--repo",
+                    str(repo),
+                ]
+            )
+            == 0
+        )
+        assert green_fake.calls == [parent_task]
 
         check = Ledger(ledger_path)
         row = _task_row(check, parent_task)

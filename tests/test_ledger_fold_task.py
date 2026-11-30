@@ -1599,6 +1599,67 @@ def test_migrate_keeps_a_kept_rebuttal_unjudged_or_orphaned_rows_own_push_trust(
         into.close()
 
 
+def test_migrate_keeps_a_kept_review_incomplete_rows_own_state_and_push_trust(
+    tmp_path,
+):
+    """A kept `REVIEW_INCOMPLETE` row migrates like `REBUTTAL_UNJUDGED` and
+    `ORPHANED` already do (b-4377fa). `_seeded_kept_adopt` only special
+    cases `REBUTTAL_UNJUDGED`'s own order, so each row here is seeded by
+    hand in `_adopt`'s order: the url, then the head untrusted. One row's
+    first push landed while already `REVIEW_INCOMPLETE`, `SA-0438`'s own
+    shape. The other's first push landed while `REVIEWING`. A kept
+    `ORPHANED` control still folds to its own `pushed_in_state`."""
+    keys = {}
+
+    source_a = tmp_path / "SA-RI1-source.db"
+    ledger = Ledger(source_a)
+    task_a = _minimal(ledger, "SA-RI1")
+    ledger.set_task_state(task_a, "REVIEW_INCOMPLETE")
+    ledger.record_push(task_a, "1" * 40)
+    ledger.adopt_pull_request(task_a, "https://x/88")
+    ledger.record_push(task_a, "2" * 40, trusted=False)
+    keys["SA-RI1"] = (source_a, _key(ledger, task_a))
+    ledger.close()
+
+    source_b = tmp_path / "SA-RI2-source.db"
+    ledger = Ledger(source_b)
+    task_b = _minimal(ledger, "SA-RI2")
+    ledger.set_task_state(task_b, "REVIEWING")
+    ledger.record_push(task_b, "1" * 40)
+    ledger.set_task_state(task_b, "REVIEW_INCOMPLETE")
+    ledger.adopt_pull_request(task_b, "https://x/88")
+    ledger.record_push(task_b, "2" * 40, trusted=False)
+    keys["SA-RI2"] = (source_b, _key(ledger, task_b))
+    ledger.close()
+
+    control_path = tmp_path / "SA-OC1-source.db"
+    keys["SA-OC1"] = (
+        control_path,
+        _seeded_kept_adopt(control_path, "SA-OC1", "ORPHANED"),
+    )
+
+    for spec_id, (source_path, key) in keys.items():
+        source_row = _raw_rows(source_path, _TASK_SQL, key)[0]
+
+        record = MemoryRecord()
+        result = migrate(source_path, record)
+        assert result.migrated == [key]
+        assert result.refused == []
+
+        package_facts = [f for f in record.read(key) if f.kind == "task_package"]
+        assert len(package_facts) == 1
+        assert package_facts[0].payload["state"] == source_row["state"]
+
+        fold_path = tmp_path / f"{spec_id}-fold.db"
+        into = Ledger(fold_path)
+        into.fold_task(key, record.read(key))
+        folded_row = _raw_rows(fold_path, _TASK_SQL, key)[0]
+
+        for column in ("state", "pr_url", "pushed_sha", "pushed_in_state", "branch"):
+            assert folded_row[column] == source_row[column], (spec_id, column)
+        into.close()
+
+
 def test_migrate_derives_a_package_state_for_every_state_adopt_cannot_keep(tmp_path):
     """`NOT_IMPLEMENTED` stays outside the kept set, and an empty `pr_url`
     still derives `MERGE_FAILED`, as before `b-619b7d`."""
