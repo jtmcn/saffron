@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
 
-from saffron import intake
+from saffron import credentials, intake
 from saffron.agents import context
 from saffron.agents.artifacts import hash_artifact
 from saffron.agents.findings import Severity
@@ -48,9 +48,9 @@ SPEC_REVIEW_MAX_TURNS = 150
 # Reasoned, unmeasured in a batch: SA-0155 records each review's cost.
 SPEC_REVIEW_BUDGET_USD = 6.0
 
-# Reasoned, unmeasured in a cell: each is a dozen times the spike's extraction
-# turn ($0.08, `docs/evidence/2026-09-23-structured-output-spike.md`).
-SPEC_REVIEW_EXTRACT_BUDGET_USD = 1.0
+# Measured (b-298b1c): $1.0876 cut SA-0326's extraction turn at the old
+# $1.00 cap, and $0.974 is the dearest clean one. Matches SPEC_WRITER_EXTRACT_BUDGET_USD.
+SPEC_REVIEW_EXTRACT_BUDGET_USD = 1.5
 
 # What one session records at most, best effort: the review turn plus both
 # extraction turns.
@@ -313,16 +313,17 @@ def run_spec_review(
     system_prompt: str,
     prompt: str,
     agent: Callable[..., implement.AttemptResult],
+    keep_dir: Path | None = None,
 ) -> SpecReviewSession:
     """One host-invoked, tool-using session that reads a spec before any
     cell is cut for it (ADR 7). A second turn then extracts its findings
     through `output_format`, never a fenced block this module would have
     to trust.
 
-    Calls `agent` directly, never through `session.stop_on_rejected`.
-    That wrapper raises on a rejected window before its caller sees the
-    turn's own cost. A rejected review must still be charged for what it
-    spent (§4.1).
+    Calls `agent` directly, never through `session.stop_on_rejected`,
+    since a rejected review must still be charged for what it spent
+    (§4.1). `keep_dir` keeps the review turn's own text on every error
+    return after that turn returns (b-298b1c), and `None` keeps nothing.
     """
     options = implement.agent_options(
         system_prompt=system_prompt,
@@ -377,15 +378,35 @@ def run_spec_review(
         _measure(first)
         return _rejected(first)
     _measure(first)
+
+    def _finish(built: SpecReviewSession) -> SpecReviewSession:
+        """`built`, with `first.text` kept beside it when `built` carries
+        an error and `keep_dir` is given. A clean or reset `built`, whose
+        `error` is `None`, passes through untouched."""
+        if keep_dir is None or built.error is None:
+            return built
+        redacted, _ = credentials.redact(first.text, token=None)
+        name = f"review-{hash_artifact(redacted)}.md"
+        try:
+            keep_dir.mkdir(parents=True, exist_ok=True)
+            (keep_dir / name).write_text(redacted)
+        except OSError as exc:
+            return replace(built, error=f"{built.error}; review text not kept: {exc}")
+        return replace(
+            built, error=f"{built.error}; review text kept at {keep_dir.name}/{name}"
+        )
+
     if first.session_id is None:
-        return SpecReviewSession(
-            text="",
-            cost_usd=cost,
-            error="no session to extract from",
-            resets_at=None,
-            session_id=None,
-            num_turns=turns,
-            model=model,
+        return _finish(
+            SpecReviewSession(
+                text="",
+                cost_usd=cost,
+                error="no session to extract from",
+                resets_at=None,
+                session_id=None,
+                num_turns=turns,
+                model=model,
+            )
         )
 
     extract_options = options | {
@@ -433,17 +454,55 @@ def run_spec_review(
         last_cost_usd=min(first.cost_usd_est, SPEC_REVIEW_EXTRACT_BUDGET_USD),
     )
     if isinstance(extracted, SpecReviewSession):
-        return extracted
+        if extracted.resets_at is not None:
+            return _finish(extracted)
+        # A raised, non-rate-limited first extraction turn gets the one
+        # re-ask a refused value gets below, never a second (b-298b1c).
+        reasked_after_raise = _extraction_turn(
+            turn_prompt=f"{extracted.error}\n\n{SPEC_REVIEW_EXTRACT_PROMPT}",
+            resume=sid,
+            last_cost_usd=min(first.cost_usd_est, SPEC_REVIEW_EXTRACT_BUDGET_USD),
+        )
+        if isinstance(reasked_after_raise, SpecReviewSession):
+            return _finish(reasked_after_raise)
+        report, error = rebut._validate(
+            _SpecReviewFindings, reasked_after_raise.structured_output
+        )
+        if report is not None:
+            return _finish(
+                SpecReviewSession(
+                    text=_findings_text(report),
+                    cost_usd=cost,
+                    error=None,
+                    resets_at=None,
+                    session_id=sid,
+                    num_turns=turns,
+                    model=model,
+                )
+            )
+        return _finish(
+            SpecReviewSession(
+                text="",
+                cost_usd=cost,
+                error=error,
+                resets_at=None,
+                session_id=sid,
+                num_turns=turns,
+                model=model,
+            )
+        )
     report, error = rebut._validate(_SpecReviewFindings, extracted.structured_output)
     if report is not None:
-        return SpecReviewSession(
-            text=_findings_text(report),
-            cost_usd=cost,
-            error=None,
-            resets_at=None,
-            session_id=sid,
-            num_turns=turns,
-            model=model,
+        return _finish(
+            SpecReviewSession(
+                text=_findings_text(report),
+                cost_usd=cost,
+                error=None,
+                resets_at=None,
+                session_id=sid,
+                num_turns=turns,
+                model=model,
+            )
         )
 
     # One re-ask, as run_lens makes (§5.3 says two). The CLI already retries
@@ -454,26 +513,30 @@ def run_spec_review(
         last_cost_usd=min(extracted.cost_usd_est, SPEC_REVIEW_EXTRACT_BUDGET_USD),
     )
     if isinstance(reasked, SpecReviewSession):
-        return reasked
+        return _finish(reasked)
     report, error = rebut._validate(_SpecReviewFindings, reasked.structured_output)
     if report is not None:
-        return SpecReviewSession(
-            text=_findings_text(report),
+        return _finish(
+            SpecReviewSession(
+                text=_findings_text(report),
+                cost_usd=cost,
+                error=None,
+                resets_at=None,
+                session_id=sid,
+                num_turns=turns,
+                model=model,
+            )
+        )
+    return _finish(
+        SpecReviewSession(
+            text="",
             cost_usd=cost,
-            error=None,
+            error=error,
             resets_at=None,
             session_id=sid,
             num_turns=turns,
             model=model,
         )
-    return SpecReviewSession(
-        text="",
-        cost_usd=cost,
-        error=error,
-        resets_at=None,
-        session_id=sid,
-        num_turns=turns,
-        model=model,
     )
 
 

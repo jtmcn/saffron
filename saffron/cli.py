@@ -1385,6 +1385,7 @@ def _stack_review(
     out_dir: Path,
     stack_base: scheduler.StackBase | None = None,
     heads: dict[tuple[str, str | None], str] | None = None,
+    ledger: Ledger | None = None,
 ) -> Callable[..., spec_review.SpecReviewSession]:
     """`run_stack_batch`'s `review` adapter (ADR 7). Given a layer, it
     fetches that spec's branch fresh and seeds the cell there. Given
@@ -1393,7 +1394,8 @@ def _stack_review(
     The system prompt and gates always come from `base_sha`'s own export,
     never a layer's head. `heads`, shared with `_stack_cite`, can hold
     this candidate's and layer's commit, popped to seed with no fetch,
-    else resolved here as it always was.
+    else resolved here as it always was. `ledger`, when given with a task
+    id, adds `mutants.review_lines`'s report of the ref (`b-216235`).
     """
 
     def run(
@@ -1433,6 +1435,17 @@ def _stack_review(
             "against.\n"
             f"{_SPEC_SESSION_ACCOUNT_LINES}"
         )
+        if ledger is not None and candidate.task_id is not None:
+            mutants_text = (
+                spec_text
+                if spec_text is not None
+                else _queued_spec_text(pinned, candidate)
+            )
+            mutants_commit = ledger.task_mutants_commit(candidate.task_id)
+            for line in mutants.review_lines(
+                pinned.mirror, mutants_commit, mutants_text, head
+            ):
+                prompt += line + "\n"
         if spec_text is not None:
             # A draft names its own sentence, with no queued file to replace.
             prompt += (
@@ -1442,11 +1455,12 @@ def _stack_review(
                 "that revision: review that text, and treat a change "
                 "to what the spec is for as a scope blocker.\n"
             ) + f"<spec>\n{spec_text}\n</spec>\n"
+        session_dir = out_dir / f"{candidate.spec.id}.spec-review"
         agent = partial(
             implement.run_agent,
             spec_id=candidate.spec.id,
             timeout_s=spec_review.SPEC_REVIEW_TIMEOUT_S,
-            emit=_spec_session_emit(out_dir / f"{candidate.spec.id}.spec-review"),
+            emit=_spec_session_emit(session_dir),
         )
         with end_review.layer_cell(
             fields,
@@ -1457,7 +1471,11 @@ def _stack_review(
             spec_session=True,
         ) as container:
             return spec_review.run_spec_review(
-                container, system_prompt=system_prompt, prompt=prompt, agent=agent
+                container,
+                system_prompt=system_prompt,
+                prompt=prompt,
+                agent=agent,
+                keep_dir=session_dir,
             )
 
     return run
@@ -2650,6 +2668,7 @@ def _batch(args: argparse.Namespace, ledger: Ledger, out_dir: Path) -> int:
                     out_dir=out_dir,
                     stack_base=stack_base,
                     heads=heads,
+                    ledger=ledger,
                 )
                 stack_cite = _stack_cite(
                     pinned=pinned, stack_base=stack_base, heads=heads
@@ -2918,7 +2937,9 @@ def _finish(args: argparse.Namespace, ledger: Ledger, out_dir: Path) -> int:
     # One shared commit cache: a cite and the review right after it read
     # the same fetch, never two (`SA-0295`).
     heads: dict[tuple[str, str | None], str] = {}
-    stack_review = _stack_review(pinned=pinned, repo=repo, out_dir=out_dir, heads=heads)
+    stack_review = _stack_review(
+        pinned=pinned, repo=repo, out_dir=out_dir, heads=heads, ledger=ledger
+    )
     stack_cite = _stack_cite(pinned=pinned, heads=heads)
     stack_revise = _stack_revise(pinned=pinned, repo=repo, out_dir=out_dir)
     stack_mint = _stack_mint(pinned=pinned, repo=repo, ledger=ledger)

@@ -5,7 +5,9 @@ The reader is `attach_mutants_at`, which `run_task` calls. `cli._stack_mint`
 only pins `ref_commit`'s answer on the task row, for `run_task` to read
 later. `run_regate`, `package_ready_task`, `run_commit_review` and the end
 review's `_review_one_layer` read it the same way, with no implementing cell
-(`b-c5da95`, `b-96508a`). The writer is `saffron mutant`'s own work
+(`b-c5da95`, `b-96508a`). `review_lines` reads it for a spec review
+session, whose cell never holds the ref, and tells it in prose what the ref
+held (`b-216235`). The host's own check decides what each line says. The writer is `saffron mutant`'s own work
 (`SA-0339`). It fetches origin's copy of the ref and builds a new commit on
 top of it, then pushes. It never uses `saffron/repos/mirror.py`'s helpers.
 Those pass no environment, and the writer carries `GIT_TERMINAL_PROMPT=0`
@@ -15,21 +17,25 @@ on every process it starts.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
 
+from saffron.agents import context
 from saffron.intake import (
+    DisclosedMutantError,
     Mutant,
     Spec,
     SpecError,
     load_spec,
+    parse_spec,
     refuse_disclosed_mutants,
     refuse_inline_mutants,
 )
-from saffron.repos.mirror import MUTANTS_REF, _run, file_at, has_commit
+from saffron.repos.mirror import MUTANTS_REF, GitError, _run, file_at, has_commit
 
 
 class MutantsError(SpecError):
@@ -144,6 +150,75 @@ def attach_mutants_at(mirror: Path, commit: str | None, spec: Spec) -> Spec:
         raise MutantsError(f"mutants commit {commit[:12]} is not in the mirror")
     found = read_mutants(mirror, commit, spec.id)
     return attach_mutants(spec, found)
+
+
+_PROMPT = context.turn_prompt("spec-review-mutants")
+
+_SECTION_RE = re.compile(r"(?m)^## (\S+)\n")
+
+
+def _sections(prompt: str) -> dict[str, str]:
+    """`prompt` split into its `## <key>` sections, keyed by `key`, each
+    value stripped of its own leading and trailing blank lines."""
+    parts = _SECTION_RE.split(prompt)
+    return {parts[i]: parts[i + 1].strip() for i in range(1, len(parts), 2)}
+
+
+_SECTIONS = _sections(_PROMPT)
+
+
+def _line(key: str, **slots: object) -> str:
+    return _SECTIONS[key].format(**slots)
+
+
+def review_lines(
+    mirror: Path, commit: str | None, spec_text: str, base: str
+) -> list[str]:
+    """What a spec review session is told about `refs/saffron/mutants`,
+    since that cell never holds the ref (module docstring, `b-216235`).
+
+    Reads `commit` as `read_mutants` does, counts each mutant's find in
+    its file at `base` with `file_at`, then judges the set with
+    `attach_mutants`. The last line is `passes` or the refusal raised.
+    Three failures each return one line instead of the rest: a spec
+    that will not parse, a mutants file that will not parse, and a
+    mutants commit this cannot read.
+    """
+    lines = [_line("header"), _line("guidance")]
+    try:
+        spec = parse_spec(spec_text)
+    except SpecError:
+        lines.append(_line("spec-unparsed"))
+        return lines
+    try:
+        found = read_mutants(mirror, commit, spec.id)
+    except MutantsError:
+        lines.append(_line("file-unparsed"))
+        return lines
+    except (GitError, ValueError):
+        lines.append(_line("commit-unread"))
+        return lines
+    for criterion in spec.acceptance:
+        mutant = found.get(criterion.witness)
+        if mutant is None:
+            lines.append(_line("no-mutant", witness=criterion.witness))
+            continue
+        try:
+            text = file_at(mirror, base, mutant.file)
+        except (GitError, ValueError):
+            lines.append(_line("unreadable-file", witness=criterion.witness))
+            continue
+        count = text.count(mutant.find) if text is not None else 0
+        lines.append(_line("count", witness=criterion.witness, count=count))
+    try:
+        attach_mutants(spec, found)
+    except DisclosedMutantError:
+        lines.append(_line("disclosed"))
+    except (MutantsError, TypeError):
+        lines.append(_line("mismatch"))
+    else:
+        lines.append(_line("passes"))
+    return lines
 
 
 class MutantWriteRefused(Exception):

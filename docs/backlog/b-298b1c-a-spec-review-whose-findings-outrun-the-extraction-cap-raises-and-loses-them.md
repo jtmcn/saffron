@@ -1,11 +1,12 @@
 ---
 id: b-298b1c
 title: A batch spec review whose findings outrun the extraction cap raises, and its findings are lost
-status: open
+status: done
 tier: 2
 filed: 2026-10-29
+closed: 2026-11-29
 specs: [SA-0445]
-prs: []
+prs: [1360]
 commits: []
 cites: [§4.2.1]
 related: []
@@ -35,3 +36,4 @@ failed extraction retries once within a cap that covers one.
 ## Record
 
 - 2026-10-29: filed from the spec loop's run 50.
+- 2026-11-29: done by `SA-0445` in the spec loop's run 88, PR #1360.

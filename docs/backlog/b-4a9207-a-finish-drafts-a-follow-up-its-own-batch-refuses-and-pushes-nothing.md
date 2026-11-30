@@ -80,3 +80,4 @@ gate that failed.
   The redraft then failed `test_the_backlog_records_hold` in the finishing
   suite. The log does not name the violation, and the finish pooled all four
   findings.
+- 2026-11-29: finish 112 drafted `SA-0457` to `SA-0459`. Its batch refused all three, since their touches overlap open #1363. `SA-0460`'s writer hit its budget cap with no output. Nothing ran. Step 5 of the spec loop's run 88 queued `SA-0457` and `SA-0458` by hand.

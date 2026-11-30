@@ -5106,7 +5106,7 @@ def test_the_spec_findings_fold_back_from_the_record_alone(tmp_path):
 
 
 def test_a_revision_waits_on_a_rate_limit_and_stops_on_an_error_a_raise_or_the_budget(
-    ledger, repo_id
+    ledger, repo_id, monkeypatch
 ):
     """A writer session with `resets_at` set waits like a rate-limited
     review does, and the retry hands the same review text back with no
@@ -5118,6 +5118,7 @@ def test_a_revision_waits_on_a_rate_limit_and_stops_on_an_error_a_raise_or_the_b
     from saffron import spec_review
     from saffron.batch import run_stack_batch
 
+    monkeypatch.setattr(spec_review, "SPEC_REVIEW_SESSION_USD", 8.0)
     clock = AdvancingClock(datetime(2030, 1, 1, 2, 0))
     order, mint, reviews, revise, runner = _revision_round_arrangement(
         ledger, repo_id, clock
@@ -5182,7 +5183,9 @@ def test_a_revision_waits_on_a_rate_limit_and_stops_on_an_error_a_raise_or_the_b
     assert not any(line.startswith(f"{'TE-11':<10}") for line in lines)
 
 
-def test_each_revision_is_an_attempt_and_a_spec_text_on_its_specs_task(ledger, repo_id):
+def test_each_revision_is_an_attempt_and_a_spec_text_on_its_specs_task(
+    ledger, repo_id, monkeypatch
+):
     """Each writer session that returns adds one attempt on the spec's
     task in phase `SPEC_WRITING`, charged whether it wrote or errored.
     A raise adds none. Each written text is one `spec_text` fact,
@@ -5192,6 +5195,7 @@ def test_each_revision_is_an_attempt_and_a_spec_text_on_its_specs_task(ledger, r
     from saffron.batch import run_stack_batch
     from saffron.spec_review import WRITING_PHASE
 
+    monkeypatch.setattr(spec_review, "SPEC_REVIEW_SESSION_USD", 8.0)
     clock = AdvancingClock(datetime(2030, 1, 1, 2, 0))
     order, mint, reviews, revise, runner = _revision_round_arrangement(
         ledger, repo_id, clock
