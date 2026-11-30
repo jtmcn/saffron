@@ -71,7 +71,8 @@ acceptance:
       stacks `A`, `B`, `C`, but `C` is cut from `A` and `B` from `C`.
       `C` then gains a commit and `B` is restacked on it, after both rows
       are recorded. `B`'s diff then holds `B`'s file alone, and `C`'s
-      holds `C`'s two.
+      holds `C`'s two. Bottom layer `P`'s `base` and `diff_base` both equal
+      `Q`'s fetched head.
     witness: tests/test_end_review.py::test_a_layer_whose_pull_request_targets_another_layer_of_its_stack_is_diffed_from_that_layer
     wrong_versions:
       - "A pull request base naming another layer is accepted, but the layer still takes the ledger's candidates, so `B` is diffed from `A`'s head and its diff carries `C`'s file."
@@ -166,8 +167,8 @@ acceptance:
       turn and no `end_review` row. That holds for the middle layer of
       three, for the top layer over a stack base, and for a lone layer,
       which has no join. Of two refusing layers, the lower one's is
-      raised. Each layer's pull request is asked once, though the read and
-      both walks resolve every layer. The read adds nothing to
+      raised. Each layer's pull request is asked once, an unreadable one
+      included, though the read and both walks resolve every layer. The read adds nothing to
       `StackReview.fields`, so a reserve short of the join resolves no
       layer there.
     witness: tests/test_end_review.py::test_the_end_review_refuses_a_stack_before_any_lens_when_one_layers_pull_request_base_is_outside_it
@@ -179,6 +180,7 @@ acceptance:
       - "The read stores each layer it resolves in `StackReview.fields`, so a reserve short of the join still grades every layer."
       - "The layers are read top down, so of `A` and `B` both refusing, `B`'s refusal is raised."
       - "The resolver asks `gh` on every resolve, so each pull request is asked three times."
+      - "An unreadable answer is not cached, so a `gh` that recovers between the read and a walk refuses inside the walk."
     covers:
       - set: where the refused layer sits
         members:
@@ -204,6 +206,8 @@ acceptance:
             driven_by: "The read stores each layer it resolves in `StackReview.fields`, so a reserve short of the join still grades every layer."
           - member: one `gh` call per pull request
             driven_by: "The resolver asks `gh` on every resolve, so each pull request is asked three times."
+          - member: one `gh` call for an unreadable pull request
+            driven_by: "An unreadable answer is not cached, so a `gh` that recovers between the read and a walk refuses inside the walk."
     positive_case: >-
       The same witness, with the same cell double and scripted agent, reviews
       batch S once more with `B` on `C` and `C` on `A`. That opens four
@@ -400,8 +404,14 @@ What the code does at base:
 
 ## Notes for the agent
 
-Every witness here is new code, so each declares a witness and no mutant.
-`witness` reports `skip` for them. The fourth criterion's witness exists
+This change edits `branch_heads`, `run_end_review` and `publish_finish`,
+but each witness leans on a name the change adds, so no mutant can match.
+Each declares a witness and no mutant, and `witness` reports `skip` for
+them. Cache each pull request's answer for the resolver's life, an
+unreadable one too, though the resolver's docstring says a raise is never
+cached. In criterion 3's witness, one layer's `gh` exits non-zero at the
+first ask and answers outside the stack after. Assert it is asked once
+across the read and both walks. The fourth criterion's witness exists
 at base and is `preserves`. The cell edits its `branch_heads` call to pass
 a `gh`, as step 8 asks, and leaves its assertions alone.
 
@@ -415,7 +425,10 @@ holds batch S, ledger `A`, `B`, `C`, with `C` cut from `A` and `B` from
 `C`. Batch P, ledger `P`, `Q`, has `P` cut from `Q`. Batch T stacks
 `T1` and `T2` on a stack base `SB` from an earlier batch. `ELSEWHERE` is
 a branch no layer carries. `STRAY` is a task of batch S with no
-`stack_layers` row, on a branch `B` contains. After the rows are recorded, `C` gains a
+`stack_layers` row, on a branch that points at `A`'s head. Criterion 3
+also needs a one-layer batch, which the cell adds. Criterion 1 asserts
+`P`'s `base` and `diff_base` as shas, since `P`'s diff alone matches the
+merge-base rule. After the rows are recorded, `C` gains a
 commit on the origin and `B` is restacked onto it. Give no layer the spec id `TE-8`, which
 `_open_cell_double` fails on purpose (`tests/test_end_review.py:707-718`).
 
