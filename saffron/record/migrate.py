@@ -46,6 +46,7 @@ from saffron.gates.contract import Failure, GateResult
 from saffron.gates.suite import aborted_gates
 from saffron.record.contract import Fact, Record, RecordError, StaleWriter
 from saffron.record.refs import RefsRecord
+from saffron.scheduler import STALE_PUSH_STATES
 
 _Maker = Callable[[str, str, dict[str, Any]], Fact]
 
@@ -590,10 +591,6 @@ _PACKAGED = frozenset({"READY_FOR_REVIEW", "MERGE_FAILED", "EXHAUSTED"})
 # (`SA-0429`, `b-619b7d`). Kept in `task_package`'s `state` below.
 _ADOPT_KEPT_STATES = frozenset({"REBUTTAL_UNJUDGED", "ORPHANED", "REVIEW_INCOMPLETE"})
 
-# The two `_ADOPT_KEPT_STATES` members a kept `saffron adopt` writes an
-# untrusting push for, the same order `_adopt` writes it (`STALE_PUSH_STATES`).
-_ADOPT_UNTRUSTED_PUSH_STATES = frozenset({"REBUTTAL_UNJUDGED", "REVIEW_INCOMPLETE"})
-
 
 def _outcome_facts(task: sqlite3.Row, one: _Maker) -> list[Fact]:
     """`task_merged_head`, then `task_package`/`task_push`, then `task_state`
@@ -603,9 +600,9 @@ def _outcome_facts(task: sqlite3.Row, one: _Maker) -> list[Fact]:
     from `pr_url`, so a merged task's package fact never claims `MERGED`.
 
     A kept `REBUTTAL_UNJUDGED` or `REVIEW_INCOMPLETE` row also gets an
-    untrusting `task_push` fact (`_ADOPT_UNTRUSTED_PUSH_STATES`). A kept
-    `ORPHANED` row needs none: its own state already sets `pushed_in_state`
-    right."""
+    untrusting `task_push` fact, the same choice `_adopt` itself reads
+    (`STALE_PUSH_STATES`). A kept `ORPHANED` row needs none: its own
+    state already sets `pushed_in_state` right."""
     facts = []
     at = task["updated_at"]
     if task["merged_head_sha"] is not None:
@@ -628,7 +625,7 @@ def _outcome_facts(task: sqlite3.Row, one: _Maker) -> list[Fact]:
                 },
             )
         )
-        if state in _ADOPT_UNTRUSTED_PUSH_STATES:
+        if state in STALE_PUSH_STATES:
             facts.append(
                 one(
                     "task_push",

@@ -1687,7 +1687,44 @@ def test_migrate_derives_a_package_state_for_every_state_adopt_cannot_keep(tmp_p
 
 def test_migrates_untrusted_push_states_match_the_states_adopt_untrusts() -> None:
     """Migrate's untrusting push states are the ones `_adopt` reads (b-4377fa)."""
-    from saffron.record.migrate import _ADOPT_UNTRUSTED_PUSH_STATES
-    from saffron.scheduler import STALE_PUSH_STATES
+    from saffron import scheduler
+    from saffron.record import migrate
 
-    assert _ADOPT_UNTRUSTED_PUSH_STATES == STALE_PUSH_STATES
+    assert migrate.STALE_PUSH_STATES == scheduler.STALE_PUSH_STATES
+
+
+def test_migrate_reads_the_untrusted_push_states_rather_than_restating_them() -> None:
+    """Migrate imports `STALE_PUSH_STATES` rather than restating it (SA-0455)."""
+    from saffron import scheduler
+    from saffron.record import migrate
+
+    assert migrate.STALE_PUSH_STATES is scheduler.STALE_PUSH_STATES
+    assert not hasattr(migrate, "_ADOPT_UNTRUSTED_PUSH_STATES")
+
+
+def test_outcome_facts_decides_the_untrusting_push_by_reading_the_imported_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`_outcome_facts` reads `migrate.STALE_PUSH_STATES` itself at call
+    time. It decides the push from whatever that name holds then, not
+    from a value spelled or captured elsewhere in the module."""
+    from saffron.record import migrate as migrate_module
+
+    monkeypatch.setattr(migrate_module, "STALE_PUSH_STATES", frozenset())
+
+    source_path = tmp_path / "stale-push-read.db"
+    ledger = Ledger(source_path)
+    task_id = _minimal(ledger, "SA-STALE")
+    ledger.set_task_state(task_id, "REBUTTAL_UNJUDGED")
+    ledger._db.execute(
+        "UPDATE tasks SET pr_url = ? WHERE task_id = ?",
+        ("https://example.invalid/pull/1", task_id),
+    )
+    ledger._db.commit()
+    key = _key(ledger, task_id)
+    ledger.close()
+
+    record = MemoryRecord()
+    assert migrate_module.migrate(source_path, record).migrated == [key]
+    pushes = [f for f in record.read(key) if f.kind == "task_push"]
+    assert pushes == []
