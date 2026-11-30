@@ -25,7 +25,9 @@ The delegate found the stack's number in the pull request's `stack` field
 from the REST API. It ran `gh stack unstack 1374`, retargeted #1372, closed
 #1371, rebuilt both upper layers and pushed each with a lease. `gh stack
 checkout 1372` also switched the main checkout to `saffron/SA-0461`. The
-driver has no step for removing a layer.
+driver has no step for removing a layer. `driver.py stack --top 1375` then
+listed the dropped #1371 and left out the finishing layer #1373, so the
+stack was linked by hand.
 
 ## Done looks like
 

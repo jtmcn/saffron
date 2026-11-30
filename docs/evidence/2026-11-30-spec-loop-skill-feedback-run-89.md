@@ -36,7 +36,9 @@ $23.22. `SA-0460` ran 7 turns past its ceiling, which is accepted and noted.
 4. **Dropping that layer took an unstack by hand.** The finish linked all
    seven pull requests as GitHub stack #1374, which refused a base change.
    The delegate unstacked it, moved #1372's base, rebuilt two layers and
-   pushed each with a lease. Filed as b-67ab3a.
+   pushed each with a lease. `driver.py stack --top` then listed the dropped
+   #1371 and left out the finishing layer #1373. The stack was linked by
+   hand. Filed as b-67ab3a.
 5. **REBUT kept a blocker the seats showed equivalent.** `SA-0455`'s host
    kept one adequacy blocker on a `preserves` criterion, for a line the
    diff never wrote. Recorded on b-92c92a.
