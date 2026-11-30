@@ -198,9 +198,9 @@ does not resolve (`citations_held_at`, `saffron/spec_citations.py:529-533`).
 
 **Who reads the parse.** The finish's `cite` adapter calls
 `citation_defects` on each follow-up draft at the stack top's branch head
-(`saffron/cli.py:1953-1959`). The stack batch's `_stack_cite` calls
+(`saffron/cli.py:1971-1977`). The stack batch's `_stack_cite` calls
 `citations_held_at` and then `citation_defects` on a queued spec
-(`_stack_cite`, `saffron/cli.py:1466-1500`). The loop driver's
+(`_stack_cite`, `saffron/cli.py:1484-1521`). The loop driver's
 `_cite_defects` calls `citation_count_and_defects`
 (`_cite_defects`, `.claude/skills/run-saffron-spec-loop/driver.py:3021-3032`).
 
