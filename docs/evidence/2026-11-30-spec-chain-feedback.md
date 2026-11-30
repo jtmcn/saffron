@@ -38,3 +38,22 @@ all run as edits and killed.
      member, since a cache that skips failures is the likely build.
 118. A diff witness checks that the old rule's diff differs on its fixture,
      or asserts the base as a sha.
+
+## SA-0462 (b-72892c, b-bad3b0)
+
+One writer, two reviews, one writer revision and a final round by hand.
+The writer took 45 minutes. It narrowed the delegate's decision on evidence
+it measured. Every stack layer above the bottom merges into a layer branch
+and lands on `main` later, so a test of the base name alone would strand
+them all. It checks the merge commit against the default branch instead,
+with `gh` shapes measured live. Round 1 found no blocker and six concerns.
+Two of five wrong versions the reviewer named survived the fakes, which then
+learned to refuse what real `gh` refuses. Round 2 found no blocker and three
+concerns. A call count depended on whether the default branch was cached,
+and the result's base had no wrong version. 41 wrong versions, all run as
+edits and killed.
+
+119. A fake for a tool refuses what the real tool refuses, measured, so a
+     wrong spelling of the call dies in the fake.
+120. A call count in a claim names the one command it counts, so a cache
+     elsewhere in the same fake cannot change it.
