@@ -54,7 +54,10 @@ def _count(witness: str, count: int) -> str:
 
 
 def _unreadable(witness: str) -> str:
-    return f"- {witness}: a mutant whose file cannot be read here."
+    return (
+        f"- {witness}: a mutant whose file cannot be read here, which is "
+        "the host's to fix, and never a reason to revise the spec."
+    )
 
 
 def _spec_with(fields: str, body: str = "body") -> str:
@@ -395,6 +398,31 @@ def test_review_lines_name_each_refusal_in_fixed_words_and_no_mutants_text(tmp_p
     )
     assert non_utf8_file == [_HEADER, _GUIDANCE, _unreadable("w1"), _PASSES]
     assert "bad.bin" not in joined(non_utf8_file)
+
+
+def test_unreadable_file_carries_guidance_s_own_amnesty_clause(tmp_path):
+    # Read once from `_GUIDANCE`, not hand-typed a second time.
+    amnesty = _GUIDANCE.split("commit the host cannot read ", 1)[1]
+    assert _GUIDANCE.endswith(amnesty)
+
+    mirror = _bare(tmp_path)
+    base_with_dir = _flat_commit(
+        mirror, {}, "base with a dir", dirs={"some_dir": {"inner.txt": b"x\n"}}
+    )
+    dir_commit = _flat_commit(
+        mirror,
+        {"TE-1.yaml": b"w1:\n  file: some_dir\n  find: X\n"},
+        "mutants: dir file",
+    )
+    one_criterion = _spec_with("  - claim: c1\n    witness: w1\n")
+
+    lines = mutants.review_lines(mirror, dir_commit, one_criterion, base_with_dir)
+    # `guidance`'s own rendered text must still be exactly what it reads
+    # today, or this witness proves nothing about the clause it shares.
+    assert lines[1] == _GUIDANCE
+    unreadable_line = lines[2]
+    assert unreadable_line == _unreadable("w1")
+    assert unreadable_line.endswith(amnesty)
 
 
 def test_review_lines_ends_in_mismatch_for_a_criterion_with_its_mutant_inline(
