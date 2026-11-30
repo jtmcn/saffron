@@ -345,6 +345,10 @@ top, so it reads back based on the last layer and is marked ready:
 uv run .claude/skills/run-saffron-spec-loop/driver.py stack --execute --top <step 5 PR>
 ```
 
+A finish that pushed its own layer puts that pull request first:
+`--top <finish PR> --top <step 5 PR>`. A dropped spec is never a layer, so
+close its pull request.
+
 Every finding you verified that the in-cell critic did not raise, and that was
 fixed or kept, is a change requested on the operator's behalf — a rejection:
 append it to `.saffron/rejections.md` as its **Adding one** paragraph says, in
