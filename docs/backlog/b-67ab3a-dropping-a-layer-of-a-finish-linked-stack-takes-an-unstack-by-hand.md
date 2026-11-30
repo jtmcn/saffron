@@ -1,7 +1,7 @@
 ---
 id: b-67ab3a
 title: A finish links its stack on GitHub, which then refuses a base change, so dropping one layer takes an unstack and a relink by hand
-status: open
+status: partial
 tier: 3
 filed: 2026-11-30
 outside_cell: true
@@ -38,3 +38,4 @@ A test drives a four-layer stack with its second layer dropped.
 ## Record
 
 - 2026-11-30: filed from the spec loop's run 89.
+- 2026-11-30: partial. `driver.py stack` now leaves a dropped spec out and takes `--top` more than once, so a finish's layer links above the stack. Unstacking, moving bases and rebuilding the layers above a dropped one stay by hand.
