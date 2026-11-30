@@ -59,10 +59,15 @@ acceptance:
       leaves the row in its state with no merged head. The result names the
       task and that base, and leaves it out of the unasked list. This holds
       for a row in each state `reconcile` asks about. An answer the check
-      cannot trust leaves the row as it was and counts it unasked. That
-      covers a missing base or merge commit, a failed compare and an unknown
-      compare status. It also covers a `gh repo view` that fails, prints no
-      JSON, prints a list, or names a null default branch.
+      cannot trust leaves the row as it was and counts it unasked, and
+      nothing raises out of the loop. That covers a missing base, or a
+      missing merge commit on a merge into another base. A merge into the
+      default branch moves the row whether or not its merge commit is
+      present. It also covers a failed compare and an unknown compare status.
+      So does a `gh repo view` that fails, prints no JSON, prints a list, or
+      names a null default branch. So does a `pr_url` the check cannot split
+      into a repo url, with no pull number at its end or no owner and repo in its path.
+      The witness's default branch is not `main`.
     witness: tests/test_reconcile.py::test_a_pull_request_merged_off_the_default_branch_leaves_its_task_as_it_was
     wrong_versions:
       - "A `MERGED` answer moves the row whatever its base, as at base."
@@ -80,11 +85,18 @@ acceptance:
       - "A row left off the default branch still has its merged head recorded."
       - "A row left off the default branch is also counted unasked."
       - "A `gh repo view` body that is not JSON, or not the expected shape, raises out of the loop."
+      - "A merge into the default branch with no merge commit counts unasked rather than moving."
+      - "The url split raises out of the loop on a `pr_url` it cannot split."
+      - "`gh repo view` is asked with the uncut pull request url, which real `gh` refuses."
+      - "The compare path puts the merge commit before the default branch."
+      - "The compare path names `main` rather than the default branch `gh` named."
     covers:
       - set: the answers about a merged pull request
         members:
           - member: base is the default branch
             driven_by: tests/test_reconcile.py::test_a_pull_request_merged_off_the_default_branch_leaves_its_task_as_it_was
+          - member: base is the default branch, no merge commit
+            driven_by: "A merge into the default branch with no merge commit counts unasked rather than moving."
           - member: another base, compare `behind` (a landed stack layer)
             driven_by: "A base other than the default branch leaves the row, whatever the compare answers, so a landed stack layer never moves."
           - member: another base, compare `identical`
@@ -107,6 +119,16 @@ acceptance:
             driven_by: "A default branch `gh` cannot name reads as `main`."
           - member: "`gh repo view` prints no JSON, a list, or a null `defaultBranchRef`"
             driven_by: "A `gh repo view` body that is not JSON, or not the expected shape, raises out of the loop."
+          - member: "a `pr_url` with no pull number at its end, or no owner and repo in its path"
+            driven_by: "The url split raises out of the loop on a `pr_url` it cannot split."
+      - set: the commands the check sends
+        members:
+          - member: "`gh repo view` with the cut repo url"
+            driven_by: "`gh repo view` is asked with the uncut pull request url, which real `gh` refuses."
+          - member: "the compare path's two operands, in order"
+            driven_by: "The compare path puts the merge commit before the default branch."
+          - member: "the compare path's default branch, read from `gh`"
+            driven_by: "The compare path names `main` rather than the default branch `gh` named."
       - set: the states `reconcile` asks about
         members:
           - member: "`READY_FOR_REVIEW`, `APPROVED`, `CHANGES_REQUESTED`"
@@ -199,7 +221,9 @@ acceptance:
       request keeps today's refusal: exit 1, both urls printed, no write and
       no re-gate. That covers open, closed, merged into the default branch,
       a landed stack layer, `identical`, a failed `gh pr view`, a failed
-      compare, and a default branch `gh` cannot name.
+      compare, and a default branch `gh` cannot name. Adopt asks about the
+      carried url only when it differs from the named one. Re-adopting the
+      url a task carries asks `gh` nothing but the named pull request.
     witness: tests/test_cli.py::test_adopt_moves_a_task_off_a_pull_request_merged_off_the_default_branch
     wrong_versions:
       - "Adopt refuses any carried url other than the named one, as at base."
@@ -212,6 +236,9 @@ acceptance:
       - "Adopt moves on a compare of `ahead` but not `diverged`."
       - "Adopt records the new url and returns, so no state but `READY_FOR_REVIEW` re-gates."
       - "Adopt's line names neither the carried url nor its base."
+      - "Adopt's line names the carried url but not its base."
+      - "`cli.py` restates the compare's status set and reads `identical` as off the default branch."
+      - "Adopt asks about the carried url even when it is the named one."
     covers:
       - set: the states adopt takes
         members:
@@ -243,6 +270,12 @@ acceptance:
             driven_by: "A failed compare reads as off the default branch, so adopt moves."
           - member: "`gh repo view` fails"
             driven_by: "A default branch `gh` cannot name reads as `main`, so adopt moves."
+      - set: the carried urls adopt meets
+        members:
+          - member: another url, asked about
+            driven_by: tests/test_cli.py::test_adopt_moves_a_task_off_a_pull_request_merged_off_the_default_branch
+          - member: the named url itself, asked about nothing
+            driven_by: "Adopt asks about the carried url even when it is the named one."
     positive_case: >-
       The same witness first moves a task in each state through the same
       `_task_row` read and the same `_FakeRegate` spy. The read sees the new
@@ -294,7 +327,8 @@ repos/jtmcn/saffron/compare/main...<sha> --jq .status` printed `behind` for
 #1371's unmerged head. It exited 1 with HTTP 404 for a sha GitHub does
 not hold. A compare from `main`'s previous head to its current head
 printed `ahead`. `behind` and `identical` mean the default branch holds
-the commit.
+the commit. All of this was measured on the host's `gh` 2.106.0. The
+cell's tests fake every `gh` call, so no cell runs `gh` itself.
 
 **`reconcile` today.** `_pr_status` asks for `state`, `reviewDecision`,
 `isDraft` and `headRefOid` (`saffron/reconcile.py:118-130`). `_next_state`
@@ -359,9 +393,11 @@ through it (`saffron/cli.py:2589`, `:3126`, `:3153`,
    (`saffron/reconcile.py:46-47`) is two lines, the `prose` gate's limit,
    so a reworded one stays at two. b-bad3b0's probe is the
    witness's shape.
-4. **Let adopt move off a merge off the default branch.** Before the
-   refusal, ask about the carried url with item 1's check
-   (`saffron/cli.py:3314-3319`). Define the check once in
+4. **Let adopt move off a merge off the default branch.** Ask about the
+   carried url with item 1's check before the refusal. Do it inside
+   today's `carried_url and carried_url != adopted_url` branch
+   (`saffron/cli.py:3314-3319`). Re-adopting the url a task carries calls
+   no new `gh`. Define the check once in
    `saffron/reconcile.py` and import it into `cli.py`. Then the two
    commands cannot disagree. A carried pull request merged off the default
    branch gets a line naming it and its base. Adopt then goes on to the
@@ -406,8 +442,12 @@ through it (`saffron/cli.py:2589`, `:3126`, `:3153`,
   The witness drives `saffron reconcile` alone.
 - **`task._resolve_stacked_on`.** A parent left off the default branch is
   neither `MERGED` nor unasked there (`saffron/task.py:552-571`). So a
-  child stacks on the parent's branch, which still exists. `task.py`
-  stays forbidden.
+  child stacks on the parent's branch. A branch that is gone unstacks the
+  child with a line (`tests/test_cli.py:809`). `task.py` stays forbidden.
+- **An `APPROVED` or `CHANGES_REQUESTED` row left off the default branch.**
+  Both are in `PR_PENDING_STATES` (`saffron/reconcile.py:44`) and outside
+  `_ADOPTABLE_STATES` (`saffron/cli.py:3193-3203`). So adopt refuses such
+  a row, and it stays left until its stack lands.
 - **The scheduler's comments and refusals.** `SA-0463` edits
   `saffron/scheduler.py` in the same batch. The comment at
   `saffron/scheduler.py:174` names `MERGE_ONLY_STATES` as a reader, and the
@@ -449,6 +489,16 @@ commit, so one row's status cannot answer for another. The squash row's
 head and merge commit differ, and the fake answers `ahead` for the head
 and `behind` for the merge commit.
 
+**`_gh_by_url` records `argv[3]` for every call** (`tests/test_cli.py:817-819`).
+A new `gh repo view` call enters `urls_asked` unless the fake filters on
+`gh pr view` first. A witness must not reject caching the default branch
+once per `reconcile` call, so count `gh pr view` calls alone.
+
+**Make the fakes refuse what real `gh` refuses.** A `gh repo view` fake
+fails on an argument holding `/pull/`, as measured. A compare fake fails
+unless its path's left operand is the default branch it named. Name the
+default branch something other than `main` in the first witness.
+
 **Never let an adopt test reach the real `run_regate`.** Replace
 `cli.regate.run_regate` with `_FakeRegate` (`tests/test_cli.py:4754-4782`).
 Seed adopt's rows through `_routed_ledger` (`tests/test_cli.py:4555-4561`),
@@ -456,12 +506,14 @@ since a moved task writes facts. A plain `Ledger` raised `RecordError` on
 the prototype's first write.
 
 **Import a name the change adds inside the test function.** Imported at
-module scope, a new `saffron.reconcile` name breaks collection in the
-reverted run. `revert` reads that as a skip.
+module scope, a new `saffron.reconcile` name breaks collection when
+`revert` runs the witness. `revert` reads that as a skip.
 
 **Measured on the prototype.** All five criteria passed. Each of the
-thirty-two wrong versions above failed its witness. The two new witnesses in
+forty wrong versions above failed its witness. Two of them survived the
+first fixture: the uncut repo url and a compare path naming `main`. The
+fakes above kill them. The two new witnesses in
 `tests/test_reconcile.py` and the two in `tests/test_cli.py` each failed
 with the source reverted. The diff measured 460 changed tokens of
-source, inside the bug ceiling of 1300, and 1735 under the test paths,
+source, inside the bug ceiling of 1300, and 1896 under the test paths,
 which `size` does not count.
