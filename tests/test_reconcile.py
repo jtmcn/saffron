@@ -55,19 +55,38 @@ def _state(ledger, task_id):
 
 class _FakeGh:
     """`answers[url]` is the JSON body `gh pr view` would print, or `None`
-    for a `gh` call that fails outright (returncode != 0). Like real `gh`, it
-    prints only the fields `--json` asked for, so code that forgets to ask for
-    one reads it as absent.
+    on a failed call. Only the fields `--json` asked for show, like real
+    `gh`, so a forgotten field reads absent. A `str` answer is returned as
+    unparsed stdout, and a `list` answer as a wrong-shaped body.
 
-    A `str` answer is returned verbatim as stdout with a zero exit, for a
-    body `gh` printed that does not parse as JSON. A `list` answer is dumped
-    as JSON with a zero exit, for a body that parses but is the wrong shape."""
+    `default_branch` answers `gh repo view`, and `compare` answers `gh api
+    .../compare/...` by merge commit, each keyed by this fake's own check.
+    Only `gh pr view` urls reach `self.calls` (b-72892c)."""
 
-    def __init__(self, answers: dict[str, dict | str | list | None]) -> None:
+    def __init__(
+        self,
+        answers: dict[str, dict | str | list | None],
+        *,
+        default_branch: str = "main",
+        compare: dict[str, str] | None = None,
+    ) -> None:
         self.answers = answers
+        self.default_branch = default_branch
+        self.compare = compare or {}
         self.calls: list[str] = []
 
     def __call__(self, argv: list[str]) -> subprocess.CompletedProcess[str]:
+        if argv[:3] == ["gh", "repo", "view"]:
+            assert "/pull/" not in argv[3]
+            body = {"defaultBranchRef": {"name": self.default_branch}}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(body), "")
+        if argv[:2] == ["gh", "api"]:
+            _, _, tail = argv[2].partition("/compare/")
+            default, _, commit = tail.partition("...")
+            assert default == self.default_branch
+            return subprocess.CompletedProcess(
+                argv, 0, self.compare.get(commit, "identical"), ""
+            )
         assert argv[:3] == ["gh", "pr", "view"]
         self.calls.append(argv[3])
         answer = self.answers.get(argv[3])
@@ -107,7 +126,7 @@ def test_the_real_six_tasks_reconcile_to_their_real_pull_request_states(ledger):
         for spec_id, url in _REAL_SIX
     }
     answers: dict[str, dict | str | list | None] = {
-        url: {"state": "MERGED", "reviewDecision": None}
+        url: {"state": "MERGED", "reviewDecision": None, "baseRefName": "main"}
         for spec_id, url in _REAL_SIX
         if spec_id != "SA-0018"
     }
@@ -180,7 +199,10 @@ def test_one_pull_request_outcome_maps_to_one_ledger_state(
 @pytest.mark.parametrize(
     "pr, expect_state",
     [
-        ({"state": "MERGED", "reviewDecision": None}, "MERGED"),
+        (
+            {"state": "MERGED", "reviewDecision": None, "baseRefName": "main"},
+            "MERGED",
+        ),
         ({"state": "CLOSED", "reviewDecision": None}, "REJECTED"),
         (
             {"state": "OPEN", "reviewDecision": "CHANGES_REQUESTED", "isDraft": False},
@@ -287,7 +309,14 @@ def test_a_merge_over_a_moved_head_is_reported_at_the_one_chance_there_is(ledger
         pushed_sha=_PUSHED,
     )
     gh = _FakeGh(
-        {url: {"state": "MERGED", "reviewDecision": None, "headRefOid": _FIXED}}
+        {
+            url: {
+                "state": "MERGED",
+                "reviewDecision": None,
+                "headRefOid": _FIXED,
+                "baseRefName": "main",
+            }
+        }
     )
 
     result = reconcile(ledger, repo_id, gh=gh)
@@ -381,16 +410,19 @@ def test_a_merge_records_the_commit_its_pull_request_merged_at(ledger):
                 "state": "MERGED",
                 "reviewDecision": None,
                 "headRefOid": _FIXED,
+                "baseRefName": "main",
             },
             same_url: {
                 "state": "MERGED",
                 "reviewDecision": None,
                 "headRefOid": _PUSHED,
+                "baseRefName": "main",
             },
             unpushed_url: {
                 "state": "MERGED",
                 "reviewDecision": None,
                 "headRefOid": _FIXED,
+                "baseRefName": "main",
             },
         }
     )
@@ -455,12 +487,22 @@ def test_a_head_is_recorded_only_for_an_observed_merge(ledger):
     )
     gh = _FakeGh(
         {
-            no_answer_url: {"state": "MERGED", "reviewDecision": None},
-            empty_url: {"state": "MERGED", "reviewDecision": None, "headRefOid": ""},
+            no_answer_url: {
+                "state": "MERGED",
+                "reviewDecision": None,
+                "baseRefName": "main",
+            },
+            empty_url: {
+                "state": "MERGED",
+                "reviewDecision": None,
+                "headRefOid": "",
+                "baseRefName": "main",
+            },
             nonstring_url: {
                 "state": "MERGED",
                 "reviewDecision": None,
                 "headRefOid": 123,
+                "baseRefName": "main",
             },
             changes_url: {
                 "state": "OPEN",
@@ -635,6 +677,7 @@ def test_a_regate_at_the_current_head_is_reported_and_moves_no_state(ledger):
                 "state": "MERGED",
                 "reviewDecision": None,
                 "headRefOid": _FIXED,
+                "baseRefName": "main",
             },
             _url(506): {
                 "state": "OPEN",
@@ -707,7 +750,14 @@ def test_the_merged_head_is_written_before_the_state_moves(ledger, monkeypatch):
         pushed_sha=_PUSHED,
     )
     gh = _FakeGh(
-        {url: {"state": "MERGED", "reviewDecision": None, "headRefOid": _FIXED}}
+        {
+            url: {
+                "state": "MERGED",
+                "reviewDecision": None,
+                "headRefOid": _FIXED,
+                "baseRefName": "main",
+            }
+        }
     )
     calls: list[str] = []
     real_record_head = ledger.record_merged_head
@@ -758,7 +808,14 @@ def test_a_merge_a_crash_cut_short_completes_on_the_next_reconcile_without_askin
 
         monkeypatch.setattr(ledger, "set_task_state", raising_set_state)
         gh = _FakeGh(
-            {url: {"state": "MERGED", "reviewDecision": None, "headRefOid": _FIXED}}
+            {
+                url: {
+                    "state": "MERGED",
+                    "reviewDecision": None,
+                    "headRefOid": _FIXED,
+                    "baseRefName": "main",
+                }
+            }
         )
         with pytest.raises(RuntimeError):
             reconcile(ledger, repo_id, gh=gh, spec_id=spec_id)
@@ -822,7 +879,14 @@ def test_a_merged_draft_moves_its_exhausted_task_to_merged(ledger):
     )
     ledger.record_merged_head(crashed, _FIXED)
     gh = _FakeGh(
-        {moved_url: {"state": "MERGED", "reviewDecision": None, "headRefOid": _FIXED}}
+        {
+            moved_url: {
+                "state": "MERGED",
+                "reviewDecision": None,
+                "headRefOid": _FIXED,
+                "baseRefName": "main",
+            }
+        }
     )
 
     result = reconcile(ledger, repo_id, gh=gh)
@@ -942,7 +1006,14 @@ def test_a_merged_pull_request_moves_its_rebuttal_unjudged_row_to_merged(ledger)
     )
     ledger.record_merged_head(crashed, _FIXED)
     gh = _FakeGh(
-        {moved_url: {"state": "MERGED", "reviewDecision": None, "headRefOid": _FIXED}}
+        {
+            moved_url: {
+                "state": "MERGED",
+                "reviewDecision": None,
+                "headRefOid": _FIXED,
+                "baseRefName": "main",
+            }
+        }
     )
 
     result = reconcile(ledger, repo_id, gh=gh)
@@ -1103,7 +1174,12 @@ def test_a_review_incomplete_row_is_asked_and_moves_on_no_answer_but_a_merge(led
         ),
     }
     answers: dict[str, dict | str | list | None] = {
-        merged_url: {"state": "MERGED", "reviewDecision": None, "headRefOid": _FIXED}
+        merged_url: {
+            "state": "MERGED",
+            "reviewDecision": None,
+            "headRefOid": _FIXED,
+            "baseRefName": "main",
+        }
     }
     task_ids: dict[str, int] = {}
     for i, (label, (pr, spec_id)) in enumerate(claimed.items()):
@@ -1194,7 +1270,12 @@ def test_a_not_implemented_task_with_an_adopted_pull_request_moves_only_on_a_mer
         ),
     }
     answers: dict[str, dict | str | list | None] = {
-        merged_url: {"state": "MERGED", "reviewDecision": None, "headRefOid": _FIXED}
+        merged_url: {
+            "state": "MERGED",
+            "reviewDecision": None,
+            "headRefOid": _FIXED,
+            "baseRefName": "main",
+        }
     }
     task_ids: dict[str, int] = {}
     for i, (label, (pr, spec_id)) in enumerate(claimed.items()):
@@ -1275,7 +1356,9 @@ def test_a_merged_exhausted_parent_admits_its_child_to_the_queue(tmp_path, ledge
     assert before_refusals[0].path == specs_dir / "child.md"
     assert "EXHAUSTED" in before_refusals[0].reason
 
-    gh = _FakeGh({url: {"state": "MERGED", "reviewDecision": None}})
+    gh = _FakeGh(
+        {url: {"state": "MERGED", "reviewDecision": None, "baseRefName": "main"}}
+    )
     reconcile(ledger, repo_id, gh=gh)
 
     assert _state(ledger, parent_task) == "MERGED"
@@ -1296,7 +1379,9 @@ def test_stamp_orphaned_only_fires_when_the_caller_asserts_the_premise(ledger):
     pr_task = _task(
         ledger, repo_id, spec_id="SA-9200", state="READY_FOR_REVIEW", pr_url=url
     )
-    gh = _FakeGh({url: {"state": "MERGED", "reviewDecision": None}})
+    gh = _FakeGh(
+        {url: {"state": "MERGED", "reviewDecision": None, "baseRefName": "main"}}
+    )
 
     default = reconcile(ledger, repo_id, gh=gh)
     assert default.orphaned == []
@@ -1349,6 +1434,7 @@ def test_each_state_reconcile_writes_reaches_the_origin_at_exit(routed_ledger):
                 "state": "MERGED",
                 "reviewDecision": None,
                 "headRefOid": "f" * 40,
+                "baseRefName": "main",
             },
             rejected_url: {"state": "CLOSED", "reviewDecision": None},
             changes_url: {"state": "OPEN", "reviewDecision": "CHANGES_REQUESTED"},
@@ -1376,3 +1462,326 @@ def test_each_state_reconcile_writes_reaches_the_origin_at_exit(routed_ledger):
     assert _state(ledger, changes) == "CHANGES_REQUESTED"
     assert _state(ledger, approved) == "APPROVED"
     assert _state(ledger, orphan) == "ORPHANED"
+
+
+# --- A merge landed off the default branch (b-72892c) ---
+
+_DEFAULT = "trunk"  # Not "main", to catch a hardcoded guess.
+_MERGE_COMMIT = "e" * 40
+
+
+def _no_gh_call(argv):
+    raise AssertionError(f"unexpected gh call: {argv}")
+
+
+def _landing_gh(pr_body, *, repo_view=None, compare=None):
+    """A `gh` double for one pull request's landing check. `pr_body`
+    answers `gh pr view`. `repo_view` answers `gh repo view` with its
+    stdout body, or fails outright on `None`. `compare` answers `gh api
+    .../compare/...` with a status, or fails outright on `None`. Every
+    `gh repo view` call is asserted to receive the cut repo url, never the
+    pull request url, and every compare call to name `_DEFAULT` first."""
+
+    def gh(argv):
+        if argv[:3] == ["gh", "pr", "view"]:
+            if isinstance(pr_body, str):
+                return subprocess.CompletedProcess(argv, 0, pr_body, "")
+            asked = argv[argv.index("--json") + 1].split(",")
+            shown = {k: v for k, v in pr_body.items() if k in asked}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(shown), "")
+        if argv[:3] == ["gh", "repo", "view"]:
+            assert "/pull/" not in argv[3]
+            if repo_view is None:
+                return subprocess.CompletedProcess(argv, 1, "", "not found")
+            body = repo_view if isinstance(repo_view, str) else json.dumps(repo_view)
+            return subprocess.CompletedProcess(argv, 0, body, "")
+        if argv[:2] == ["gh", "api"]:
+            path = argv[2]
+            assert path.startswith("repos/") and "/compare/" in path
+            left = path.split("/compare/", 1)[1]
+            assert left.startswith(f"{_DEFAULT}...{_MERGE_COMMIT}")
+            if compare is None:
+                return subprocess.CompletedProcess(argv, 1, "", "no such commit")
+            return subprocess.CompletedProcess(argv, 0, compare, "")
+        raise AssertionError(f"unexpected gh call: {argv}")
+
+    return gh
+
+
+_LANDED = {"defaultBranchRef": {"name": _DEFAULT}}
+
+# Each case's own `gh` double and outcome, one of `moved`, `left` or
+# `unasked`. Driven in a single test, so the bare witness name collects.
+_LANDING_CASES = [
+    (
+        "default-base-no-commit",
+        _landing_gh({"state": "MERGED", "baseRefName": _DEFAULT}, repo_view=_LANDED),
+        ("moved", None),
+    ),
+    (
+        "default-base-with-commit",
+        _landing_gh(
+            {
+                "state": "MERGED",
+                "baseRefName": _DEFAULT,
+                "mergeCommit": {"oid": _MERGE_COMMIT},
+            },
+            repo_view=_LANDED,
+        ),
+        ("moved", None),
+    ),
+    (
+        "other-base-behind",
+        _landing_gh(
+            {
+                "state": "MERGED",
+                "baseRefName": "saffron/SA-0445",
+                "mergeCommit": {"oid": _MERGE_COMMIT},
+            },
+            repo_view=_LANDED,
+            compare="behind",
+        ),
+        ("moved", None),
+    ),
+    (
+        "other-base-identical",
+        _landing_gh(
+            {
+                "state": "MERGED",
+                "baseRefName": "saffron/SA-0445",
+                "mergeCommit": {"oid": _MERGE_COMMIT},
+            },
+            repo_view=_LANDED,
+            compare="identical",
+        ),
+        ("moved", None),
+    ),
+    (
+        "other-base-ahead",
+        _landing_gh(
+            {
+                "state": "MERGED",
+                "baseRefName": "saffron/SA-0445",
+                "mergeCommit": {"oid": _MERGE_COMMIT},
+            },
+            repo_view=_LANDED,
+            compare="ahead",
+        ),
+        ("left", "saffron/SA-0445"),
+    ),
+    (
+        "other-base-diverged",
+        _landing_gh(
+            {
+                "state": "MERGED",
+                "baseRefName": "saffron/SA-0445",
+                "mergeCommit": {"oid": _MERGE_COMMIT},
+            },
+            repo_view=_LANDED,
+            compare="diverged",
+        ),
+        ("left", "saffron/SA-0445"),
+    ),
+    (
+        "no-base-field",
+        _landing_gh({"state": "MERGED"}),
+        ("unasked", None),
+    ),
+    (
+        "non-default-base-no-commit",
+        _landing_gh(
+            {"state": "MERGED", "baseRefName": "saffron/SA-0445"},
+            repo_view=_LANDED,
+        ),
+        ("unasked", None),
+    ),
+    (
+        "non-default-base-empty-commit",
+        _landing_gh(
+            {
+                "state": "MERGED",
+                "baseRefName": "saffron/SA-0445",
+                "mergeCommit": {},
+            },
+            repo_view=_LANDED,
+        ),
+        ("unasked", None),
+    ),
+    (
+        "repo-view-fails",
+        _landing_gh(
+            {"state": "MERGED", "baseRefName": "saffron/SA-0445"}, repo_view=None
+        ),
+        ("unasked", None),
+    ),
+    (
+        "repo-view-unparseable",
+        _landing_gh(
+            {"state": "MERGED", "baseRefName": "saffron/SA-0445"},
+            repo_view="not json",
+        ),
+        ("unasked", None),
+    ),
+    (
+        "repo-view-wrong-shape",
+        _landing_gh(
+            {"state": "MERGED", "baseRefName": "saffron/SA-0445"}, repo_view="[]"
+        ),
+        ("unasked", None),
+    ),
+    (
+        "repo-view-null-ref",
+        _landing_gh(
+            {"state": "MERGED", "baseRefName": "saffron/SA-0445"},
+            repo_view=json.dumps({"defaultBranchRef": None}),
+        ),
+        ("unasked", None),
+    ),
+    (
+        "repo-view-null-name",
+        _landing_gh(
+            {"state": "MERGED", "baseRefName": "saffron/SA-0445"},
+            repo_view=json.dumps({"defaultBranchRef": {"name": None}}),
+        ),
+        ("unasked", None),
+    ),
+    (
+        "compare-fails",
+        _landing_gh(
+            {
+                "state": "MERGED",
+                "baseRefName": "saffron/SA-0445",
+                "mergeCommit": {"oid": _MERGE_COMMIT},
+            },
+            repo_view=_LANDED,
+            compare=None,
+        ),
+        ("unasked", None),
+    ),
+    (
+        "compare-unknown-status",
+        _landing_gh(
+            {
+                "state": "MERGED",
+                "baseRefName": "saffron/SA-0445",
+                "mergeCommit": {"oid": _MERGE_COMMIT},
+            },
+            repo_view=_LANDED,
+            compare="unknown",
+        ),
+        ("unasked", None),
+    ),
+]
+
+
+def test_a_pull_request_merged_off_the_default_branch_leaves_its_task_as_it_was(
+    ledger,
+):
+    """`reconcile` moves a row to `MERGED` only once the default branch is
+    confirmed to hold the pull request's merge commit, never its head. An
+    untrustworthy answer leaves the row as it was and counts it unasked.
+    It is never moved, and never named as left off the default branch."""
+    from saffron.reconcile import Left
+
+    repo_id = _repo(ledger)
+    for i, (name, gh, (kind, base)) in enumerate(_LANDING_CASES):
+        spec_id = f"SA-LAND-{name}"
+        url = f"https://github.com/owner/repo/pull/{1000 + i}"
+        task_id = _task(
+            ledger, repo_id, spec_id=spec_id, state="READY_FOR_REVIEW", pr_url=url
+        )
+
+        result = reconcile(ledger, repo_id, gh=gh, spec_id=spec_id)
+
+        if kind == "moved":
+            assert result.merged == [task_id], name
+            assert result.left == [], name
+            assert result.unasked == [], name
+            assert _state(ledger, task_id) == "MERGED", name
+        elif kind == "left":
+            assert base is not None, name
+            assert result.merged == [], name
+            assert result.left == [Left(task_id, base)], name
+            assert result.unasked == [], name
+            assert _state(ledger, task_id) == "READY_FOR_REVIEW", name
+            assert _merged_head(ledger, task_id) is None, name
+        else:
+            assert result.merged == [], name
+            assert result.left == [], name
+            assert result.unasked == [task_id], name
+            assert _state(ledger, task_id) == "READY_FOR_REVIEW", name
+            assert _merged_head(ledger, task_id) is None, name
+
+
+@pytest.mark.parametrize(
+    "pr_url",
+    [
+        "https://github.com/owner/repo",
+        "https://github.com/owner/repo/pull/",
+        "https://github.com/pull/42",
+    ],
+    ids=["no-pull-tail", "no-number", "no-owner-and-repo"],
+)
+def test_an_unsplittable_pull_request_url_is_unasked_with_no_gh_call(ledger, pr_url):
+    """A `pr_url` the check cannot cut into a repo url and an owner/repo
+    never raises, and never reaches `gh` at all (b-72892c)."""
+    repo_id = _repo(ledger)
+    task_id = _task(
+        ledger, repo_id, spec_id="SA-9701", state="READY_FOR_REVIEW", pr_url=pr_url
+    )
+    gh = _landing_gh({"state": "MERGED", "baseRefName": "saffron/SA-0445"})
+
+    result = reconcile(ledger, repo_id, gh=gh)
+
+    assert result.unasked == [task_id]
+    assert _state(ledger, task_id) == "READY_FOR_REVIEW"
+
+
+def test_a_kept_orphaned_row_with_a_pull_request_moves_only_on_a_merge(ledger):
+    """`ORPHANED` joins `MERGE_ONLY_STATES`, so a kept row carrying a
+    `pr_url` is asked like `REBUTTAL_UNJUDGED` and `EXHAUSTED`. Every
+    answer but a landed merge leaves it `ORPHANED`, and one with no
+    `pr_url` at all is never asked."""
+    repo_id = _repo(ledger)
+
+    def _orphan(spec_id, url=None):
+        return _task(ledger, repo_id, spec_id=spec_id, state="ORPHANED", pr_url=url)
+
+    merged_url = "https://github.com/jtmcn/saffron/pull/701"
+    merged_task = _orphan("SA-9710", merged_url)
+    closed_url = "https://github.com/jtmcn/saffron/pull/702"
+    closed_task = _orphan("SA-9711", closed_url)
+    open_url = "https://github.com/jtmcn/saffron/pull/703"
+    open_task = _orphan("SA-9712", open_url)
+    changes_url = "https://github.com/jtmcn/saffron/pull/704"
+    changes_task = _orphan("SA-9713", changes_url)
+    ready_url = "https://github.com/jtmcn/saffron/pull/705"
+    ready_task = _orphan("SA-9714", ready_url)
+    no_pr = _orphan("SA-9715")
+
+    gh = _FakeGh(
+        {
+            merged_url: {
+                "state": "MERGED",
+                "reviewDecision": None,
+                "baseRefName": "main",
+            },
+            closed_url: {"state": "CLOSED", "reviewDecision": None},
+            open_url: {"state": "OPEN", "reviewDecision": None, "isDraft": True},
+            changes_url: {
+                "state": "OPEN",
+                "reviewDecision": "CHANGES_REQUESTED",
+            },
+            ready_url: {"state": "OPEN", "reviewDecision": None, "isDraft": False},
+        }
+    )
+
+    result = reconcile(ledger, repo_id, gh=gh)
+
+    assert result.merged == [merged_task]
+    assert _state(ledger, merged_task) == "MERGED"
+    for task_id in (closed_task, open_task, changes_task, ready_task, no_pr):
+        assert _state(ledger, task_id) == "ORPHANED"
+    assert sorted(gh.calls) == sorted(
+        (merged_url, closed_url, open_url, changes_url, ready_url)
+    )

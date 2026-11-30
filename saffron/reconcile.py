@@ -28,6 +28,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
 from saffron.ledger import Ledger
 from saffron.scheduler import STALE_PUSH_STATES
@@ -43,9 +44,11 @@ def run_gh(argv: list[str]) -> subprocess.CompletedProcess[str]:
 # `MERGED`/`REJECTED` stay out, so a row never moves backwards once gh errors on it.
 PR_PENDING_STATES = frozenset({"READY_FOR_REVIEW", "APPROVED", "CHANGES_REQUESTED"})
 
-# A merge is the one answer that moves a settled task in these states,
-# however PACKAGE or `saffron adopt` attached its pull request.
-MERGE_ONLY_STATES = frozenset({"EXHAUSTED", "NOT_IMPLEMENTED"}) | STALE_PUSH_STATES
+# A merge is the one answer that moves a settled task in these states.
+# PACKAGE, `saffron adopt`, and a stamped `ORPHANED` corpse each attach one.
+MERGE_ONLY_STATES = (
+    frozenset({"EXHAUSTED", "NOT_IMPLEMENTED", "ORPHANED"}) | STALE_PUSH_STATES
+)
 
 # §4.2.1: a corpse only at a batch scan's own premise (one batch runs at a
 # time). Neither `queue` nor `reconcile` is a batch scan, so this is
@@ -93,6 +96,26 @@ class Regated(NamedTuple):
     new_failures: int
 
 
+class Left(NamedTuple):
+    """A `MERGED` answer whose base is not the default branch, and whose
+    merge commit the default branch does not hold yet. The row stays as
+    it was, and this names the base it merged into (b-72892c)."""
+
+    task_id: int
+    base: str
+
+
+class MergeLanding(NamedTuple):
+    """Whether a `MERGED` pull request's merge commit reached the default
+    branch. `landed` is `None` when the answer cannot be trusted: a
+    missing base, an unsplittable `pr_url`, an unresolved default branch,
+    a missing merge commit on a non-default base, or an unreadable
+    compare. The row then counts as unasked and moves nowhere (b-72892c)."""
+
+    landed: bool | None
+    base: str | None
+
+
 @dataclass
 class ReconcileResult:
     """What one call changed. Task ids, not bare counts, so an operator can
@@ -108,6 +131,9 @@ class ReconcileResult:
     # answer is never recorded as "not merged"; the row is left exactly as it
     # was and its id recorded here.
     unasked: list[int] = field(default_factory=list)
+    # A trustworthy `MERGED` answer whose merge commit the default branch
+    # does not hold yet. Left exactly as it was, named with its base (b-72892c).
+    left: list[Left] = field(default_factory=list)
     # The merge path writes a head onto the ledger at the merge below;
     # `head_moved` is reported only — the extra commits are not ours to judge.
     head_moved: list[HeadMoved] = field(default_factory=list)
@@ -116,10 +142,18 @@ class ReconcileResult:
 
 
 def _pr_status(url: str, gh: GhRunner) -> dict | None:
-    """One pull request's `state`, `reviewDecision`, `isDraft` and `headRefOid`, or
-    `None` on anything that keeps the answer from being trustworthy."""
+    """One pull request's `state`, `reviewDecision`, `isDraft`,
+    `headRefOid`, `baseRefName` and `mergeCommit`, or `None` on anything
+    that keeps the answer from being trustworthy."""
     done = gh(
-        ["gh", "pr", "view", url, "--json", "state,reviewDecision,isDraft,headRefOid"]
+        [
+            "gh",
+            "pr",
+            "view",
+            url,
+            "--json",
+            "state,reviewDecision,isDraft,headRefOid,baseRefName,mergeCommit",
+        ]
     )
     if done.returncode != 0:
         return None
@@ -128,6 +162,129 @@ def _pr_status(url: str, gh: GhRunner) -> dict | None:
     except (json.JSONDecodeError, TypeError):
         return None
     return parsed if isinstance(parsed, dict) else None
+
+
+def _repo_and_owner(pr_url: str) -> tuple[str, str] | None:
+    """`(repo url, owner/repo)`, cut from a pull request url shaped
+    `https://<host>/<owner>/<repo>/pull/<n>`. `None` when it cannot be
+    split that way: no `/pull/` tail, no number after it, or no owner
+    and repo before it. Never raises on an odd shape (b-72892c)."""
+    if "/pull/" not in pr_url:
+        return None
+    repo_url, _, tail = pr_url.partition("/pull/")
+    if not repo_url or not tail:
+        return None
+    parts = [p for p in urlsplit(repo_url).path.split("/") if p]
+    if len(parts) < 2:
+        return None
+    return repo_url, f"{parts[-2]}/{parts[-1]}"
+
+
+def _default_branch(repo_url: str, gh: GhRunner) -> str | None:
+    """What `gh repo view <repo url> --json defaultBranchRef` names, or
+    `None` on a failed call, an unparseable body, a wrong shape, or a null
+    `defaultBranchRef` or name inside it."""
+    done = gh(["gh", "repo", "view", repo_url, "--json", "defaultBranchRef"])
+    if done.returncode != 0:
+        return None
+    try:
+        parsed = json.loads(done.stdout)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    ref = parsed.get("defaultBranchRef")
+    if not isinstance(ref, dict):
+        return None
+    name = ref.get("name")
+    return name if isinstance(name, str) and name else None
+
+
+def _compare_holds(
+    owner_repo: str, default: str, commit: str, gh: GhRunner
+) -> bool | None:
+    """Whether `default` holds `commit`, read from `gh api
+    repos/<owner_repo>/compare/<default>...<commit> --jq .status`.
+    `behind`/`identical` says yes, `ahead`/`diverged` says no, and a
+    failed call or any other status says neither (b-72892c)."""
+    done = gh(
+        [
+            "gh",
+            "api",
+            f"repos/{owner_repo}/compare/{default}...{commit}",
+            "--jq",
+            ".status",
+        ]
+    )
+    if done.returncode != 0:
+        return None
+    status = done.stdout.strip()
+    if status in ("behind", "identical"):
+        return True
+    if status in ("ahead", "diverged"):
+        return False
+    return None
+
+
+def _merge_landing(
+    pr_url: str,
+    pr: dict,
+    gh: GhRunner,
+    *,
+    default_branch_of: Callable[[str], str | None],
+) -> MergeLanding:
+    """Whether `pr`'s merge commit reached the default branch, named
+    either way. A base equal to the default branch lands with no further
+    call and no merge commit required (b-72892c)."""
+    base = pr.get("baseRefName")
+    if not isinstance(base, str) or not base:
+        return MergeLanding(None, None)
+    split = _repo_and_owner(pr_url)
+    if split is None:
+        return MergeLanding(None, None)
+    repo_url, owner_repo = split
+    default = default_branch_of(repo_url)
+    if default is None:
+        return MergeLanding(None, None)
+    if base == default:
+        return MergeLanding(True, base)
+    merge_commit = pr.get("mergeCommit")
+    commit = merge_commit.get("oid") if isinstance(merge_commit, dict) else None
+    if not isinstance(commit, str) or not commit:
+        return MergeLanding(None, base)
+    holds = _compare_holds(owner_repo, default, commit, gh)
+    return MergeLanding(holds, base)
+
+
+def _default_branch_cache(gh: GhRunner) -> Callable[[str], str | None]:
+    """A `default_branch_of` that asks `gh repo view` at most once per
+    repo url across the calls it serves: one `reconcile()` scan, or one
+    `merged_off_default_branch()` check (b-72892c)."""
+    cache: dict[str, str | None] = {}
+
+    def default_branch_of(repo_url: str) -> str | None:
+        if repo_url not in cache:
+            cache[repo_url] = _default_branch(repo_url, gh)
+        return cache[repo_url]
+
+    return default_branch_of
+
+
+def merged_off_default_branch(carried_url: str, gh: GhRunner) -> str | None:
+    """The base a carried pull request merged into, when it is reported
+    `MERGED` and that base is not the default branch its merge commit
+    reached. `None` for every other answer: open, closed, merged into the
+    default branch, or one this module cannot trust. `saffron adopt`'s
+    own refusal is unchanged there (b-72892c)."""
+    pr = _pr_status(carried_url, gh)
+    if pr is None or pr.get("state") != "MERGED":
+        return None
+    landing = _merge_landing(
+        carried_url, pr, gh, default_branch_of=_default_branch_cache(gh)
+    )
+    if landing.landed is False and landing.base:
+        return landing.base
+    return None
 
 
 def _next_state(pr: dict) -> str | None:
@@ -172,10 +329,11 @@ def reconcile(
     rows = ledger.tasks_by_repo(repo_id)
     if spec_id is not None:
         rows = [row for row in rows if row["spec_id"] == spec_id]
+    default_branch_of = _default_branch_cache(gh)
 
     for row in rows:
         state, pr_url = row["state"], row["pr_url"]
-        # `EXHAUSTED`, `NOT_IMPLEMENTED`, `REBUTTAL_UNJUDGED` and
+        # `EXHAUSTED`, `NOT_IMPLEMENTED`, `ORPHANED`, `REBUTTAL_UNJUDGED` and
         # `REVIEW_INCOMPLETE` are askable too, below, through `MERGE_ONLY_STATES`.
         if not pr_url or (
             state not in PR_PENDING_STATES and state not in MERGE_ONLY_STATES
@@ -203,6 +361,17 @@ def reconcile(
         if regate is not None and isinstance(head, str) and head == regate["head_sha"]:
             result.regated.append(Regated(row["task_id"], head, regate["new_failures"]))
         candidate = _next_state(pr)
+        if candidate == "MERGED":
+            landing = _merge_landing(
+                pr_url, pr, gh, default_branch_of=default_branch_of
+            )
+            if landing.landed is None:
+                result.unasked.append(row["task_id"])
+                continue
+            if landing.landed is False:
+                assert landing.base is not None
+                result.left.append(Left(row["task_id"], landing.base))
+                continue
         # Merging is the only answer that moves a row in `MERGE_ONLY_STATES` (b-8e30bd, b-a7e5f3).
         new_state = (
             candidate
