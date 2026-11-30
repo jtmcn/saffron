@@ -5759,7 +5759,7 @@ def test_adopt_takes_a_review_incomplete_task_and_admits_its_child_only_after_a_
         ("nopush", "none", (("9" * 40, 0), None)),
     )
 
-    for i, (suffix, push_shape, (decline_outcome, failures)) in enumerate(scenarios):
+    for i, (suffix, push_shape, (kept_outcome, failures)) in enumerate(scenarios):
         specs_dir = tmp_path / f"specs-ri-{suffix}"
         specs_dir.mkdir()
         parent_id, child_id = f"SA-920{i}", f"SA-921{i}"
@@ -5812,11 +5812,7 @@ def test_adopt_takes_a_review_incomplete_task_and_admits_its_child_only_after_a_
             ),
         )
         kept_fake = _FakeRegate(
-            {
-                parent_task: decline_outcome
-                if failures is None
-                else (kept_head, failures)
-            }
+            {parent_task: kept_outcome if failures is None else (kept_head, failures)}
         )
         monkeypatch.setattr(cli.regate, "run_regate", kept_fake)
         assert (

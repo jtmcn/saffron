@@ -1683,3 +1683,11 @@ def test_migrate_derives_a_package_state_for_every_state_adopt_cannot_keep(tmp_p
         assert migrate(source_path, record).migrated == [key]
         packages = [f for f in record.read(key) if f.kind == "task_package"]
         assert [f.payload["state"] for f in packages] == [derived], spec_id
+
+
+def test_migrates_untrusted_push_states_match_the_states_adopt_untrusts() -> None:
+    """Migrate's untrusting push states are the ones `_adopt` reads (b-4377fa)."""
+    from saffron.record.migrate import _ADOPT_UNTRUSTED_PUSH_STATES
+    from saffron.scheduler import STALE_PUSH_STATES
+
+    assert _ADOPT_UNTRUSTED_PUSH_STATES == STALE_PUSH_STATES

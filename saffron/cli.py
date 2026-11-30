@@ -239,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
         "adopt",
         help="name a by-hand pull request as one spec's newest task's own, "
         "re-gating EXHAUSTED/NOT_IMPLEMENTED/MERGE_FAILED/ORPHANED/"
-        "REBUTTAL_UNJUDGED/REVIEW_INCOMPLETE toward READY_FOR_REVIEW (b-619b7d)",
+        "REBUTTAL_UNJUDGED/REVIEW_INCOMPLETE toward READY_FOR_REVIEW (b-619b7d, b-4377fa)",
     )
     adopt_parser.add_argument(
         "spec_id", help="the spec id whose newest task adopts the pull request"
@@ -3188,8 +3188,8 @@ def _review(args: argparse.Namespace, ledger: Ledger, out_dir: Path) -> int:
     )
 
 
-# States a pull request opened or fixed by hand can leave a task in.
-# `REBUTTAL_UNJUDGED`, `ORPHANED` and `REVIEW_INCOMPLETE` also re-gate toward `READY_FOR_REVIEW` (b-619b7d).
+# States a by-hand pull request can leave a task in. `REBUTTAL_UNJUDGED`, `ORPHANED`
+# and `REVIEW_INCOMPLETE` also re-gate toward `READY_FOR_REVIEW` (b-619b7d, b-4377fa).
 _ADOPTABLE_STATES = frozenset(
     {
         "EXHAUSTED",
