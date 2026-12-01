@@ -1,0 +1,1 @@
+{"at": "2026-12-01T01:06:40.991345+00:00", "batch_key": "114", "kind": "task_regate", "payload": {"baseline_sha": "e42228b777070e9ac61df109055d286ad316c2b6", "head_sha": "d7fc166cf19f193a5c8d75645844c16b6fb84fed", "new_failures": 0}, "repo": "saffron", "task_key": "55b2912ae3f8e5978a4bb4f111c2701f"}
