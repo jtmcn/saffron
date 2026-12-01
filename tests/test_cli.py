@@ -10367,6 +10367,12 @@ def test_a_stack_batchs_end_review_reads_each_layer_at_its_fetched_branch_head(
         cli.package_phase, "fetch_default_branch", fake_fetch_default_branch
     )
 
+    def fake_run_gh(argv):
+        assert argv[:3] == ["gh", "pr", "view"]
+        return subprocess.CompletedProcess(argv, 0, "main\n", "")
+
+    monkeypatch.setattr(cli.package_phase, "run_gh", fake_run_gh)
+
     captured_resolves: list = []
     resolved: list = []
 
@@ -18418,6 +18424,11 @@ def _end_review_mutants_home(tmp_path, monkeypatch):
     monkeypatch.setattr(
         cli.package_phase, "fetch_default_branch", lambda m, u: ("main", base_sha)
     )
+    monkeypatch.setattr(
+        cli.package_phase,
+        "run_gh",
+        lambda argv: subprocess.CompletedProcess(argv, 0, "main\n", ""),
+    )
 
     @contextmanager
     def fake_layer_cell(fields, **kwargs):
@@ -18496,3 +18507,71 @@ def test_both_end_review_paths_hand_their_lenses_the_mutants_each_layers_row_pin
     assert main([*argv, "--repo", str(finish.repo)]) == 0
     assert "finish: DRAINED" in capsys.readouterr().out
     assert [(s, a[0].mutant) for s, a in finish.calls] == [("SY-1", pinned_mutant)]
+
+
+def test_both_end_review_paths_print_the_pull_request_base_escalation_and_review_no_layer(
+    tmp_path, monkeypatch, capsys
+):
+    """Both commands that run a stack's end review refuse such a stack
+    before any lens: the in-batch end review `_stack_end_review` builds,
+    and `saffron finish`. Each prints one line, `end review:
+    PullRequestBaseRefused: ` followed by the escalation for `SY-1`,
+    whose pull request targets a branch no layer carries. No layer
+    reaches `review_layer`. The resolver's default `gh` is
+    `package_phase.run_gh`, looked up when it reads a pull request base,
+    so a test that replaces it there reaches that read."""
+    expected = (
+        "end review: PullRequestBaseRefused: escalate: SY-1's pull request "
+        "targets ELSEWHERE, not main"
+    )
+
+    batch = _end_review_mutants_home(tmp_path / "batch", monkeypatch)
+    monkeypatch.setattr(
+        cli.package_phase,
+        "run_gh",
+        lambda argv: subprocess.CompletedProcess(argv, 0, "ELSEWHERE\n", ""),
+    )
+    ledger = Ledger(batch.home / "ledger.db")
+    run = cli._stack_end_review(
+        pinned=task.PinnedBase(
+            mirror=batch.mirror, url=batch.url, base_sha=batch.base_sha
+        ),
+        repo=batch.repo,
+        ledger=ledger,
+        out_dir=batch.home / "out",
+    )
+    run(str(batch.batch_id), 6.0, {"SY-1": batch.spec})
+    ledger.close()
+    assert expected in capsys.readouterr().out
+    assert batch.calls == []
+
+    finish = _end_review_mutants_home(tmp_path / "finish", monkeypatch)
+    monkeypatch.setattr(
+        cli.package_phase,
+        "run_gh",
+        lambda argv: subprocess.CompletedProcess(argv, 0, "ELSEWHERE\n", ""),
+    )
+    out_dir = finish.home / "batches" / "v0"
+    deferred_dir = out_dir / "finish" / str(finish.batch_id)
+    deferred_dir.mkdir(parents=True)
+    payload = {
+        "batch_id": finish.batch_id,
+        "reserve_usd": 6.0,
+        "writer_usd": 3.0,
+        "base_sha": finish.base_sha,
+        "url": finish.url,
+        "mirror": str(finish.mirror),
+        "repo": str(finish.repo.resolve()),
+        "specs": {"SY-1": finish.spec.model_dump(mode="json", exclude_unset=True)},
+    }
+    (deferred_dir / cli.DEFERRED_NAME).write_text(json.dumps(payload))
+    _finish_readiness_passes(monkeypatch)
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "t")
+    monkeypatch.setattr(cli, "_stack_follow_ups", lambda **kw: lambda b, s: [])
+    monkeypatch.setattr(cli, "_stack_finish", lambda **kw: lambda b, unrun: None)
+    monkeypatch.setattr(cli, "write_stack_view", lambda *a, **k: None)
+
+    argv = ["--home", str(finish.home), "finish", str(finish.batch_id)]
+    assert main([*argv, "--repo", str(finish.repo)]) == 0
+    assert expected in capsys.readouterr().out
+    assert finish.calls == []

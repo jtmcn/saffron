@@ -13,6 +13,7 @@ import re
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -1392,7 +1393,21 @@ def test_the_end_review_runs_the_join_lens_first_and_the_layers_on_what_it_left(
     calling it and reading what it delegated to and recorded."""
     import saffron.end_review as end_review
 
-    ledger = object()
+    class _NoRows:
+        """Stands in for `ledger._db`: every `execute` is a no-op that
+        answers `fetchall` with no layer, so `run_end_review`'s own
+        pre-check read, new to this spec, finds nothing to resolve."""
+
+        def execute(self, *args, **kwargs):
+            return self
+
+        def fetchall(self):
+            return []
+
+    class _FakeLedger:
+        _db = _NoRows()
+
+    ledger = _FakeLedger()
     specs = object()
 
     resolve_calls: list = []
@@ -2006,6 +2021,36 @@ def _resolver_origin(tmp_path: Path, monkeypatch) -> tuple[Path, str, str]:
     return origin, root_sha, base_sha
 
 
+def _stacking_gh(ledger, default: str = "main"):
+    """A `gh` double answering every `pr view <url> --json baseRefName`
+    the way `ledger`'s own rows already stack it: a layer's predecessor's
+    branch, or `default` for a bottom layer. Keeps `branch_heads`'s new
+    pull-request read a no-op everywhere below, so none of these tests'
+    existing candidate-selection assertions change."""
+
+    def gh(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        assert argv[:3] == ["gh", "pr", "view"]
+        pr_url = argv[3]
+        row = ledger._db.execute(
+            """SELECT sl.predecessor_key
+                 FROM tasks t
+                 JOIN stack_layers sl ON sl.task_key = t.record_key
+                WHERE t.pr_url = ?""",
+            (pr_url,),
+        ).fetchone()
+        if row is None or row["predecessor_key"] is None:
+            branch = default
+        else:
+            pred = ledger._db.execute(
+                "SELECT branch FROM tasks WHERE record_key = ?",
+                (row["predecessor_key"],),
+            ).fetchone()
+            branch = pred["branch"] if pred is not None else default
+        return subprocess.CompletedProcess(argv, 0, f"{branch}\n", "")
+
+    return gh
+
+
 def test_a_layer_whose_branch_head_cannot_be_resolved_errors_at_no_cost(
     tmp_path, monkeypatch
 ):
@@ -2160,7 +2205,7 @@ def test_a_layer_whose_branch_head_cannot_be_resolved_errors_at_no_cost(
         and key_top2
     )
 
-    resolve = end_review.branch_heads(mirror, url)
+    resolve = end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger))
 
     # --- a gone layer branch, on a bottom layer and on one with a
     # predecessor ---
@@ -2216,7 +2261,7 @@ def test_a_layer_whose_branch_head_cannot_be_resolved_errors_at_no_cost(
     agent_calls_a: list = []
     agent_a = _scripted(agent_calls_a, [_turn(_block([])), _turn(_block([]))])
     kwargs_a = _end_review_kwargs(mirror, _open_cell_double([]), agent_a)
-    kwargs_a["resolve"] = end_review.branch_heads(mirror, url)
+    kwargs_a["resolve"] = end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger))
 
     stack_a = end_review.run_end_review(
         ledger, str(batch_a), 100.0, {"ER-0002": spec_mid}, **kwargs_a
@@ -2278,7 +2323,7 @@ def test_a_layer_whose_branch_head_cannot_be_resolved_errors_at_no_cost(
         [_turn(_block([])), _turn(_block([])), _turn(_block([])), _turn(_block([]))],
     )
     kwargs_d = _end_review_kwargs(mirror, _open_cell_double([]), agent_d)
-    kwargs_d["resolve"] = end_review.branch_heads(mirror, url)
+    kwargs_d["resolve"] = end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger))
 
     stack_d = end_review.run_end_review(
         ledger, str(batch_d), 100.0, specs_d, **kwargs_d
@@ -2311,7 +2356,7 @@ def test_a_layer_whose_branch_head_cannot_be_resolved_errors_at_no_cost(
     agent_calls_t: list = []
     agent_t = _scripted(agent_calls_t, [_turn(_block([])), _turn(_block([]))])
     kwargs_t = _end_review_kwargs(mirror, _open_cell_double([]), agent_t)
-    kwargs_t["resolve"] = end_review.branch_heads(mirror, url)
+    kwargs_t["resolve"] = end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger))
     stack_t = end_review.run_end_review(
         ledger, str(batch_t), 100.0, {"ER-0011": spec_t}, **kwargs_t
     )
@@ -2473,7 +2518,11 @@ def test_an_end_review_grades_each_layer_at_its_branch_head_after_package(
     # The review commit lands on the origin after the mirror is cloned,
     # so only a fresh fetch can see it.
     a_u2 = add_commit("saffron/A-UNREBASED", "a-u2.txt", "a-u2\n")
-    stack_u, calls_u = run_one(batch_u, "W1-0001", end_review.branch_heads(mirror, url))
+    stack_u, calls_u = run_one(
+        batch_u,
+        "W1-0001",
+        end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger)),
+    )
     assert stack_u.join is None
     assert key_unrebased in stack_u.fields
     prompt_u = _flatten(calls_u[0]["options"]["system_prompt"])
@@ -2490,7 +2539,11 @@ def test_an_end_review_grades_each_layer_at_its_branch_head_after_package(
     main2 = add_commit("main", "main2.txt", "main2\n")
     a_r1b = cherry_pick_onto(a_r1, main2)
     _set_branch(origin, "saffron/A-REBASED", a_r1b)
-    stack_r, calls_r = run_one(batch_r, "W1-0002", end_review.branch_heads(mirror, url))
+    stack_r, calls_r = run_one(
+        batch_r,
+        "W1-0002",
+        end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger)),
+    )
     assert stack_r.join is None
     prompt_r = _flatten(calls_r[0]["options"]["system_prompt"])
     assert "+a-r1" in prompt_r
@@ -2506,7 +2559,11 @@ def test_an_end_review_grades_each_layer_at_its_branch_head_after_package(
     m1_tree = _git(origin, "rev-parse", f"{a_m1}^{{tree}}").strip()
     main_merge = _commit_tree(origin, m1_tree, [main2, a_m1], "merge a-m1")
     _set_branch(origin, "main", main_merge)
-    stack_m, calls_m = run_one(batch_m, "W1-0003", end_review.branch_heads(mirror, url))
+    stack_m, calls_m = run_one(
+        batch_m,
+        "W1-0003",
+        end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger)),
+    )
     assert stack_m.join is None
     prompt_m = _flatten(calls_m[0]["options"]["system_prompt"])
     assert "+a-m1" in prompt_m
@@ -2532,7 +2589,7 @@ def test_an_end_review_grades_each_layer_at_its_branch_head_after_package(
     stack_b, calls_b, cell_calls_b = run_batch(
         batch_b,
         ["W1-0004", "W1-0005"],
-        end_review.branch_heads(mirror, url),
+        end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger)),
         replies=5,
     )
     assert stack_b.join is not None
@@ -2558,7 +2615,11 @@ def test_an_end_review_grades_each_layer_at_its_branch_head_after_package(
         child2, position=1, predecessor_task_id=base2, generation=0
     )
 
-    stack_c, calls_c = run_one(batch_c, "W1-0007", end_review.branch_heads(mirror, url))
+    stack_c, calls_c = run_one(
+        batch_c,
+        "W1-0007",
+        end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger)),
+    )
     assert stack_c.join is None
     assert stack_c.layers[0].reviews[0].error is None
     prompt_c = _flatten(calls_c[0]["options"]["system_prompt"])
@@ -2589,7 +2650,7 @@ def test_an_end_review_grades_each_layer_at_its_branch_head_after_package(
         agent_calls_d, [_turn(_block([])), _turn(_block([])), _turn(_block([]))]
     )
     kwargs_d = _end_review_kwargs(mirror, _open_cell_double([]), agent_d)
-    kwargs_d["resolve"] = end_review.branch_heads(mirror, url)
+    kwargs_d["resolve"] = end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger))
     specs_d = {
         "W1-0008": spec_for("W1-0008"),
         "W1-0009": spec_for("W1-0009"),
@@ -2643,7 +2704,7 @@ def test_an_end_review_grades_each_layer_at_its_branch_head_after_package(
     key_mid_e = ledger.record_key(mid_e)
     assert key_mid_e is not None
 
-    real_resolve_e = end_review.branch_heads(mirror, url)
+    real_resolve_e = end_review.branch_heads(mirror, url, gh=_stacking_gh(ledger))
 
     def resolve_e(ledger_arg, task_key):
         fields = real_resolve_e(ledger_arg, task_key)
@@ -2671,6 +2732,571 @@ def test_an_end_review_grades_each_layer_at_its_branch_head_after_package(
     assert f"{d_m1}^..{d_t1}" in join_prompt_e
 
     ledger.close()
+
+
+def _pull_request_base_fixture(tmp_path: Path, monkeypatch) -> SimpleNamespace:
+    """The real origin and ledger this spec's own three resolver tests share (`b-3e49f0`).
+    Batch S stacks ledger `A`, `B`, `C`, but `C` is cut from `A` and `B` from `C`, the
+    reverse of the ledger's own chain. After both rows are recorded, `C` gains a further
+    commit and `B` is restacked onto it, on the origin alone.
+
+    Batch P stacks ledger `P`, `Q`, with `P` recorded as bottom though its real git
+    parent is `Q`. Batch T stacks `T1` and `T2` on a stack base `SB` from an earlier
+    batch, a plain task with no `stack_layers` row. `ELSEWHERE` is a branch no layer
+    carries, and `STRAY` is a task of batch S with no `stack_layers` row, on a branch at
+    `A`'s head."""
+    origin, root_sha, base_sha = _resolver_origin(tmp_path, monkeypatch)
+
+    def branch_from(parent_sha: str, name: str, filename: str, content: str) -> str:
+        _git(origin, "checkout", "-q", "-b", name, parent_sha)
+        (origin / filename).write_text(content)
+        _git(origin, "add", filename)
+        _git(origin, "commit", "-q", "-m", f"msg {filename}")
+        sha = _git(origin, "rev-parse", "HEAD").strip()
+        _git(origin, "checkout", "-q", "main")
+        return sha
+
+    def add_commit(branch: str, filename: str, content: str) -> str:
+        _git(origin, "checkout", "-q", branch)
+        (origin / filename).write_text(content)
+        _git(origin, "add", filename)
+        _git(origin, "commit", "-q", "-m", f"msg {filename}")
+        sha = _git(origin, "rev-parse", "HEAD").strip()
+        _git(origin, "checkout", "-q", "main")
+        return sha
+
+    def cherry_pick_onto(commit_sha: str, new_parent_sha: str) -> str:
+        _git(origin, "checkout", "-q", "-b", "tmp-cherry", new_parent_sha)
+        _git(origin, "cherry-pick", commit_sha)
+        sha = _git(origin, "rev-parse", "HEAD").strip()
+        _git(origin, "checkout", "-q", "main")
+        _git(origin, "branch", "-D", "tmp-cherry")
+        return sha
+
+    a1 = branch_from(base_sha, "saffron/A", "a.txt", "a\n")
+    c1 = branch_from(a1, "saffron/C", "c1.txt", "c1\n")
+    b1 = branch_from(c1, "saffron/B", "b1.txt", "b1\n")
+    q_head = branch_from(base_sha, "saffron/Q", "q.txt", "q\n")
+    p_head = branch_from(q_head, "saffron/P", "p.txt", "p\n")
+    sb_head = branch_from(base_sha, "saffron/SB", "sb.txt", "sb\n")
+    t1_head = branch_from(sb_head, "saffron/T1", "t1.txt", "t1\n")
+    t2_head = branch_from(t1_head, "saffron/T2", "t2.txt", "t2\n")
+    elsewhere_head = branch_from(base_sha, "ELSEWHERE", "elsewhere.txt", "elsewhere\n")
+    _set_branch(origin, "saffron/STRAY", a1)
+
+    mirror = tmp_path / "pr-base-mirror.git"
+    subprocess.run(
+        ["git", "clone", "--mirror", "-q", str(origin), str(mirror)], check=True
+    )
+    url = str(origin)
+
+    # Moved on the origin only, after the mirror is cloned.
+    c2 = add_commit("saffron/C", "c2.txt", "c2\n")
+    b1_on_c2 = cherry_pick_onto(b1, c2)
+    _set_branch(origin, "saffron/B", b1_on_c2)
+
+    ledger = Ledger(tmp_path / "ledger.db")
+    repo_id = ledger.upsert_repo("prb", url, str(mirror), policy_sha="p" * 64)
+
+    def task_with_push(run_id: int, spec_id: str, branch: str, pushed_sha: str) -> int:
+        task_id = ledger.create_task(
+            run_id, spec_id=spec_id, spec_sha="s" * 64, branch=branch
+        )
+        ledger.set_task_package(
+            task_id, "READY_FOR_REVIEW", branch, pushed_sha, f"https://h/pull/{spec_id}"
+        )
+        return task_id
+
+    def key(task_id: int) -> str:
+        found = ledger.record_key(task_id)
+        assert found is not None
+        return found
+
+    batch_s = ledger.create_batch(100.0)
+    run_s = ledger.create_run(repo_id, base_sha=base_sha, batch_id=batch_s)
+    task_a = task_with_push(run_s, "RB-A", "saffron/A", a1)
+    task_b = task_with_push(run_s, "RB-B", "saffron/B", b1)
+    task_c = task_with_push(run_s, "RB-C", "saffron/C", c1)
+    ledger.record_stack_layer(
+        task_a, position=1, predecessor_task_id=None, generation=0
+    )
+    ledger.record_stack_layer(
+        task_b, position=2, predecessor_task_id=task_a, generation=0
+    )
+    ledger.record_stack_layer(
+        task_c, position=3, predecessor_task_id=task_b, generation=0
+    )
+    task_stray = task_with_push(run_s, "RB-STRAY", "saffron/STRAY", a1)
+
+    batch_p = ledger.create_batch(100.0)
+    run_p = ledger.create_run(repo_id, base_sha=base_sha, batch_id=batch_p)
+    task_p = task_with_push(run_p, "RB-P", "saffron/P", p_head)
+    task_q = task_with_push(run_p, "RB-Q", "saffron/Q", q_head)
+    ledger.record_stack_layer(
+        task_p, position=1, predecessor_task_id=None, generation=0
+    )
+    ledger.record_stack_layer(
+        task_q, position=2, predecessor_task_id=task_p, generation=0
+    )
+
+    batch_sb = ledger.create_batch(100.0)
+    run_sb = ledger.create_run(repo_id, base_sha=base_sha, batch_id=batch_sb)
+    task_sb = task_with_push(run_sb, "RB-SB", "saffron/SB", sb_head)
+
+    batch_t = ledger.create_batch(100.0)
+    run_t = ledger.create_run(repo_id, base_sha=base_sha, batch_id=batch_t)
+    task_t1 = task_with_push(run_t, "RB-T1", "saffron/T1", t1_head)
+    task_t2 = task_with_push(run_t, "RB-T2", "saffron/T2", t2_head)
+    ledger.record_stack_layer(
+        task_t1, position=1, predecessor_task_id=task_sb, generation=0
+    )
+    ledger.record_stack_layer(
+        task_t2, position=2, predecessor_task_id=task_t1, generation=0
+    )
+
+    return SimpleNamespace(
+        origin=origin,
+        mirror=mirror,
+        url=url,
+        ledger=ledger,
+        repo_id=repo_id,
+        base_sha=base_sha,
+        elsewhere_head=elsewhere_head,
+        a1=a1,
+        b1=b1,
+        c1=c1,
+        c2=c2,
+        b1_on_c2=b1_on_c2,
+        p_head=p_head,
+        q_head=q_head,
+        sb_head=sb_head,
+        t1_head=t1_head,
+        t2_head=t2_head,
+        batch_s=batch_s,
+        batch_p=batch_p,
+        batch_t=batch_t,
+        batch_sb=batch_sb,
+        key_a=key(task_a),
+        key_b=key(task_b),
+        key_c=key(task_c),
+        key_stray=key(task_stray),
+        key_p=key(task_p),
+        key_q=key(task_q),
+        key_t1=key(task_t1),
+        key_t2=key(task_t2),
+        task_sb=task_sb,
+    )
+
+
+def test_a_layer_whose_pull_request_targets_another_layer_of_its_stack_is_diffed_from_that_layer(
+    tmp_path, monkeypatch
+):
+    """`branch_heads`'s resolver reads each layer's pull request base.
+    Naming another layer's branch of the same batch overrides the
+    ledger's own predecessor chain. That holds above and below where the
+    ledger thinks the layer sits, and for a bottom layer too. A base
+    that matches the ledger reads exactly as today."""
+    import saffron.end_review as end_review
+
+    f = _pull_request_base_fixture(tmp_path, monkeypatch)
+
+    def gh_for(bases: dict[str, str]):
+        def gh(argv: list[str]) -> subprocess.CompletedProcess[str]:
+            assert argv[:3] == ["gh", "pr", "view"]
+            return subprocess.CompletedProcess(argv, 0, bases[argv[3]] + "\n", "")
+
+        return gh
+
+    # --- B's pull request targets C (above it in the ledger's own
+    # chain), C's targets A (below it) ---
+    resolve_s = end_review.branch_heads(
+        f.mirror,
+        f.url,
+        gh=gh_for(
+            {
+                "https://h/pull/RB-A": "main",
+                "https://h/pull/RB-B": "saffron/C",
+                "https://h/pull/RB-C": "saffron/A",
+            }
+        ),
+    )
+
+    fields_b = resolve_s(f.ledger, f.key_b)
+    assert fields_b.base == f.c2
+    assert fields_b.diff_base == f.c2
+    diff_b = _git(f.mirror, "diff", "--no-color", f"{f.c2}..{f.b1_on_c2}")
+    assert "b1.txt" in diff_b
+    assert "c1.txt" not in diff_b
+    assert "c2.txt" not in diff_b
+
+    fields_c = resolve_s(f.ledger, f.key_c)
+    assert fields_c.base == f.a1
+    assert fields_c.diff_base == f.a1
+    diff_c = _git(f.mirror, "diff", "--no-color", f"{f.a1}..{f.c2}")
+    assert "c1.txt" in diff_c
+    assert "c2.txt" in diff_c
+    assert "b1.txt" not in diff_c
+
+    # --- A's pull request matches the ledger's own choice (the default
+    # branch, for a bottom layer): resolves exactly as today ---
+    fields_a = resolve_s(f.ledger, f.key_a)
+    assert fields_a.base == f.base_sha
+    assert fields_a.diff_base == f.base_sha
+
+    # --- P, a bottom layer, is overridden by its pull request's own
+    # answer too: its base and diff_base become Q's fetched head ---
+    resolve_p = end_review.branch_heads(
+        f.mirror,
+        f.url,
+        gh=gh_for({"https://h/pull/RB-P": "saffron/Q", "https://h/pull/RB-Q": "main"}),
+    )
+    fields_p = resolve_p(f.ledger, f.key_p)
+    assert fields_p.base == f.q_head
+    assert fields_p.diff_base == f.q_head
+
+    f.ledger.close()
+
+
+def test_a_layer_whose_pull_request_targets_a_branch_outside_its_stack_is_refused_with_the_finish_escalation(
+    tmp_path, monkeypatch
+):
+    """A pull request base that reads back and names no layer of the
+    same batch makes the resolver raise `PullRequestBaseRefused`. An
+    unreadable, `None` or empty answer keeps the ledger's own
+    candidates, as a matching one does."""
+    import saffron.end_review as end_review
+
+    f = _pull_request_base_fixture(tmp_path, monkeypatch)
+
+    def gh_returning(base: str):
+        def gh(argv: list[str]) -> subprocess.CompletedProcess[str]:
+            assert argv[:3] == ["gh", "pr", "view"]
+            return subprocess.CompletedProcess(argv, 0, base + "\n", "")
+
+        return gh
+
+    # --- a bottom layer's pull request names a branch no layer carries ---
+    resolve_a = end_review.branch_heads(f.mirror, f.url, gh=gh_returning("ELSEWHERE"))
+    with pytest.raises(end_review.PullRequestBaseRefused) as exc_a:
+        resolve_a(f.ledger, f.key_a)
+    assert (
+        str(exc_a.value) == "escalate: RB-A's pull request targets ELSEWHERE, not main"
+    )
+
+    # --- a layer with a predecessor names a same-batch task that
+    # carries no `stack_layers` row of its own ---
+    resolve_b = end_review.branch_heads(
+        f.mirror, f.url, gh=gh_returning("saffron/STRAY")
+    )
+    with pytest.raises(end_review.PullRequestBaseRefused) as exc_b:
+        resolve_b(f.ledger, f.key_b)
+    assert str(exc_b.value) == (
+        "escalate: RB-B's pull request targets saffron/STRAY, not saffron/A"
+    )
+
+    # --- the stack base's own branch, named by a layer above the
+    # bottom, is outside the stack ---
+    resolve_t2 = end_review.branch_heads(f.mirror, f.url, gh=gh_returning("saffron/SB"))
+    with pytest.raises(end_review.PullRequestBaseRefused) as exc_t2:
+        resolve_t2(f.ledger, f.key_t2)
+    assert str(exc_t2.value) == (
+        "escalate: RB-T2's pull request targets saffron/SB, not saffron/T1"
+    )
+
+    # --- the same stack base's branch, named by the layer stacked
+    # directly on it, is the ledger's own choice and resolves normally ---
+    resolve_t1 = end_review.branch_heads(f.mirror, f.url, gh=gh_returning("saffron/SB"))
+    fields_t1 = resolve_t1(f.ledger, f.key_t1)
+    assert fields_t1.head == f.t1_head
+
+    # --- a layer of another batch entirely is outside the stack too,
+    # raised as `PullRequestBaseRefused` and never a plain `ValueError` ---
+    resolve_other_batch = end_review.branch_heads(
+        f.mirror, f.url, gh=gh_returning("saffron/T1")
+    )
+    with pytest.raises(end_review.PullRequestBaseRefused) as exc_other:
+        resolve_other_batch(f.ledger, f.key_b)
+    assert str(exc_other.value) == (
+        "escalate: RB-B's pull request targets saffron/T1, not saffron/A"
+    )
+
+    # --- unreadable, `None` or empty keeps the ledger's own candidates.
+    # The non-zero exit's own stdout names a real branch, to catch a read ignoring it ---
+    def gh_nonzero(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            argv, 1, "ELSEWHERE\n", "no such pull request"
+        )
+
+    def gh_raises(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        raise OSError("gh not found")
+
+    def gh_empty(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, "\n", "")
+
+    for stub in (gh_nonzero, gh_raises, gh_empty):
+        resolve_quiet = end_review.branch_heads(f.mirror, f.url, gh=stub)
+        fields_quiet = resolve_quiet(f.ledger, f.key_a)
+        assert fields_quiet.base == f.base_sha
+
+    # --- an unreadable answer is still cached: three resolves of the
+    # same layer ask `gh` once, not three times ---
+    unreadable_calls: list[str] = []
+
+    def gh_unreadable_spy(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        unreadable_calls.append(argv[3])
+        return subprocess.CompletedProcess(argv, 1, "", "no such pull request")
+
+    resolve_cached = end_review.branch_heads(f.mirror, f.url, gh=gh_unreadable_spy)
+    for _ in range(3):
+        fields_cached = resolve_cached(f.ledger, f.key_a)
+        assert fields_cached.base == f.base_sha
+    assert unreadable_calls == ["https://h/pull/RB-A"]
+
+    f.ledger.close()
+
+
+def _end_review_row_count(ledger: Ledger) -> int:
+    return ledger._db.execute("SELECT COUNT(*) AS n FROM end_reviews").fetchone()["n"]
+
+
+def test_the_end_review_refuses_a_stack_before_any_lens_when_one_layers_pull_request_base_is_outside_it(
+    tmp_path, monkeypatch
+):
+    """`run_end_review` reads every layer's pull request base through `resolve`, bottom to
+    top, before the join lens. A refusal raises out of `run_end_review` with no cell
+    opened, no agent turn and no `end_review` row. That holds for the middle layer of
+    three, for the top layer over a stack base, and for a lone layer, which has no join.
+    Of two refusing layers, the lower one's is raised.
+
+    Each layer's pull request is asked once, an unreadable one included, though the read
+    and both walks resolve every layer. The read adds nothing to `StackReview.fields`,
+    so a reserve short of the join resolves no layer there."""
+    import saffron.end_review as end_review
+
+    f = _pull_request_base_fixture(tmp_path, monkeypatch)
+
+    def gh_for(bases: dict[str, str]):
+        def gh(argv: list[str]) -> subprocess.CompletedProcess[str]:
+            assert argv[:3] == ["gh", "pr", "view"]
+            return subprocess.CompletedProcess(argv, 0, bases[argv[3]] + "\n", "")
+
+        return gh
+
+    def run_with(resolve, batch_key) -> str:
+        cell_calls: list[str] = []
+        agent_calls: list[dict] = []
+        kwargs = _end_review_kwargs(
+            f.mirror, _open_cell_double(cell_calls), _scripted(agent_calls, [])
+        )
+        kwargs["resolve"] = resolve
+        with pytest.raises(end_review.PullRequestBaseRefused) as exc:
+            end_review.run_end_review(f.ledger, str(batch_key), 100.0, {}, **kwargs)
+        assert cell_calls == []
+        assert agent_calls == []
+        assert _end_review_row_count(f.ledger) == 0
+        return str(exc.value)
+
+    # --- the middle layer of three: A resolves fine, B refuses, C is
+    # never reached by the pre-check loop ---
+    text_b = run_with(
+        end_review.branch_heads(
+            f.mirror,
+            f.url,
+            gh=gh_for(
+                {
+                    "https://h/pull/RB-A": "main",
+                    "https://h/pull/RB-B": "ELSEWHERE",
+                    "https://h/pull/RB-C": "saffron/B",
+                }
+            ),
+        ),
+        f.batch_s,
+    )
+    assert text_b == "escalate: RB-B's pull request targets ELSEWHERE, not saffron/A"
+
+    # --- the top layer, over a stack base: T1 resolves fine, T2 refuses ---
+    text_t2 = run_with(
+        end_review.branch_heads(
+            f.mirror,
+            f.url,
+            gh=gh_for(
+                {
+                    "https://h/pull/RB-T1": "saffron/SB",
+                    "https://h/pull/RB-T2": "ELSEWHERE",
+                }
+            ),
+        ),
+        f.batch_t,
+    )
+    assert text_t2 == "escalate: RB-T2's pull request targets ELSEWHERE, not saffron/T1"
+
+    # --- of two refusing layers, the lower one's is raised ---
+    text_lower = run_with(
+        end_review.branch_heads(
+            f.mirror,
+            f.url,
+            gh=gh_for(
+                {
+                    "https://h/pull/RB-A": "ELSEWHERE",
+                    "https://h/pull/RB-B": "ELSEWHERE-TWO",
+                    "https://h/pull/RB-C": "saffron/B",
+                }
+            ),
+        ),
+        f.batch_s,
+    )
+    assert text_lower == "escalate: RB-A's pull request targets ELSEWHERE, not main"
+
+    # --- a lone layer, which has no join ---
+    _git(f.origin, "checkout", "-q", "-b", "saffron/LONE", f.base_sha)
+    (f.origin / "lone.txt").write_text("lone\n")
+    _git(f.origin, "add", "lone.txt")
+    _git(f.origin, "commit", "-q", "-m", "msg lone.txt")
+    lone_head = _git(f.origin, "rev-parse", "HEAD").strip()
+    _git(f.origin, "checkout", "-q", "main")
+
+    batch_lone = f.ledger.create_batch(100.0)
+    run_lone = f.ledger.create_run(f.repo_id, base_sha=f.base_sha, batch_id=batch_lone)
+    task_lone = f.ledger.create_task(
+        run_lone, spec_id="RB-LONE", spec_sha="s" * 64, branch="saffron/LONE"
+    )
+    f.ledger.set_task_package(
+        task_lone,
+        "READY_FOR_REVIEW",
+        "saffron/LONE",
+        lone_head,
+        "https://h/pull/RB-LONE",
+    )
+    f.ledger.record_stack_layer(
+        task_lone, position=1, predecessor_task_id=None, generation=0
+    )
+    text_lone = run_with(
+        end_review.branch_heads(
+            f.mirror, f.url, gh=gh_for({"https://h/pull/RB-LONE": "ELSEWHERE"})
+        ),
+        batch_lone,
+    )
+    assert text_lone == "escalate: RB-LONE's pull request targets ELSEWHERE, not main"
+
+    # --- that same lone layer, resolved cleanly, still has no join:
+    # `review_joins` reads one row and stops before any reserve check ---
+    spec_lone = Spec(
+        id="RB-0002",
+        title="t",
+        type="chore",
+        body="body RB-LONE",
+        touches=["*"],
+        forbidden=[],
+        acceptance=[Criterion(claim="claim", witness="tests/test_lone.py::t")],
+    )
+    agent_calls_lone: list[dict] = []
+    agent_lone = _scripted(agent_calls_lone, [_turn(_block([]))] * 2)
+    kwargs_lone = _end_review_kwargs(f.mirror, _open_cell_double([]), agent_lone)
+    kwargs_lone["resolve"] = end_review.branch_heads(
+        f.mirror, f.url, gh=gh_for({"https://h/pull/RB-LONE": "main"})
+    )
+    stack_lone = end_review.run_end_review(
+        f.ledger, str(batch_lone), 100.0, {"RB-LONE": spec_lone}, **kwargs_lone
+    )
+    assert stack_lone.join is None
+    assert len(agent_calls_lone) == 2
+    join_rows_lone = f.ledger._db.execute(
+        "SELECT * FROM end_reviews WHERE lens = 'join'"
+    ).fetchall()
+    assert join_rows_lone == []
+
+    # --- a well-funded stack: each pull request is asked once, though
+    # the read and both walks resolve every layer ---
+    gh_asks: list[str] = []
+
+    def spy_gh(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        gh_asks.append(argv[3])
+        base = "saffron/SB" if argv[3] == "https://h/pull/RB-T1" else "saffron/T1"
+        return subprocess.CompletedProcess(argv, 0, base + "\n", "")
+
+    def spec_for(spec_id: str) -> Spec:
+        return Spec(
+            id="RB-0001",
+            title="t",
+            type="chore",
+            body=f"body {spec_id}",
+            touches=["*"],
+            forbidden=[],
+            acceptance=[Criterion(claim="claim", witness="tests/test_rb.py::t")],
+        )
+
+    specs_t = {"RB-T1": spec_for("RB-T1"), "RB-T2": spec_for("RB-T2")}
+    agent_calls_t: list[dict] = []
+    agent_t = _scripted(agent_calls_t, [_turn(_block([]))] * 5)
+    kwargs_t = _end_review_kwargs(f.mirror, _open_cell_double([]), agent_t)
+    kwargs_t["resolve"] = end_review.branch_heads(f.mirror, f.url, gh=spy_gh)
+    stack_t = end_review.run_end_review(
+        f.ledger, str(f.batch_t), 100.0, specs_t, **kwargs_t
+    )
+    assert stack_t.join is not None
+    assert stack_t.join.error is None
+    assert set(stack_t.fields) == {f.key_t1, f.key_t2}
+    assert gh_asks.count("https://h/pull/RB-T1") == 1
+    assert gh_asks.count("https://h/pull/RB-T2") == 1
+
+    # --- a reserve short of the join resolves no layer into `fields`.
+    # A fresh stack, since batch T already holds a row per lens ---
+    _git(f.origin, "checkout", "-q", "-b", "saffron/U1", f.sb_head)
+    (f.origin / "u1.txt").write_text("u1\n")
+    _git(f.origin, "add", "u1.txt")
+    _git(f.origin, "commit", "-q", "-m", "msg u1.txt")
+    u1_head = _git(f.origin, "rev-parse", "HEAD").strip()
+    _git(f.origin, "checkout", "-q", "-b", "saffron/U2", u1_head)
+    (f.origin / "u2.txt").write_text("u2\n")
+    _git(f.origin, "add", "u2.txt")
+    _git(f.origin, "commit", "-q", "-m", "msg u2.txt")
+    u2_head = _git(f.origin, "rev-parse", "HEAD").strip()
+    _git(f.origin, "checkout", "-q", "main")
+
+    batch_u = f.ledger.create_batch(100.0)
+    run_u = f.ledger.create_run(f.repo_id, base_sha=f.base_sha, batch_id=batch_u)
+    task_u1 = f.ledger.create_task(
+        run_u, spec_id="RB-U1", spec_sha="s" * 64, branch="saffron/U1"
+    )
+    f.ledger.set_task_package(
+        task_u1, "READY_FOR_REVIEW", "saffron/U1", u1_head, "https://h/pull/RB-U1"
+    )
+    task_u2 = f.ledger.create_task(
+        run_u, spec_id="RB-U2", spec_sha="s" * 64, branch="saffron/U2"
+    )
+    f.ledger.set_task_package(
+        task_u2, "READY_FOR_REVIEW", "saffron/U2", u2_head, "https://h/pull/RB-U2"
+    )
+    f.ledger.record_stack_layer(
+        task_u1, position=1, predecessor_task_id=f.task_sb, generation=0
+    )
+    f.ledger.record_stack_layer(
+        task_u2, position=2, predecessor_task_id=task_u1, generation=0
+    )
+    key_u1 = f.ledger.record_key(task_u1)
+    key_u2 = f.ledger.record_key(task_u2)
+    assert key_u1 is not None and key_u2 is not None
+
+    gh_asks_short: list[str] = []
+
+    def spy_gh_short(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        gh_asks_short.append(argv[3])
+        base = "saffron/SB" if argv[3] == "https://h/pull/RB-U1" else "saffron/U1"
+        return subprocess.CompletedProcess(argv, 0, base + "\n", "")
+
+    specs_u = {"RB-U1": spec_for("RB-U1"), "RB-U2": spec_for("RB-U2")}
+    kwargs_short = _end_review_kwargs(
+        f.mirror, _open_cell_double([]), _scripted([], [])
+    )
+    kwargs_short["resolve"] = end_review.branch_heads(f.mirror, f.url, gh=spy_gh_short)
+    stack_short = end_review.run_end_review(
+        f.ledger, str(batch_u), 0.01, specs_u, **kwargs_short
+    )
+    assert stack_short.fields == {}
+    assert gh_asks_short.count("https://h/pull/RB-U1") == 1
+    assert gh_asks_short.count("https://h/pull/RB-U2") == 1
+
+    f.ledger.close()
 
 
 @pytest.mark.parametrize("claude_md", [None, "  \n"])
