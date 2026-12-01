@@ -1,0 +1,1 @@
+{"at": "2026-12-01T00:52:49.846306+00:00", "batch_key": "114", "kind": "task_package", "payload": {"added": null, "branch": "saffron/SA-0462", "pr_url": "https://github.com/jtmcn/saffron/pull/1381", "pushed_sha": "01e29d6ba6e636b31e82f2c288bb88d93f4f09f7", "removed": null, "state": "REBUTTAL_UNJUDGED"}, "repo": "saffron", "task_key": "55b2912ae3f8e5978a4bb4f111c2701f"}
