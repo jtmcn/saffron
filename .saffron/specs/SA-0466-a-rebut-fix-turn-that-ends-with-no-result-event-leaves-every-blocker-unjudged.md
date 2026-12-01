@@ -60,8 +60,9 @@ acceptance:
       `cost_floor_usd_est` that is not None, $0.00 included. The
       second fix turn takes the first one's prompt and resumes the session
       the first one resumed. It is passed a `last_cost_usd` of 0.0, while the
-      first keeps the carry `run_rebut` was given. One REBUT line comes
-      between the two fix turns. It opens with "the fix turn ended with no
+      first keeps the carry `run_rebut` was given. The crash line replaces
+      today's summary line for the first fix turn, so one REBUT line comes
+      between the two fix calls. It opens with "the fix turn ended with no
       result event and HEAD did not move" and carries the first error. HEAD
       is measured again after the second fix turn, and the rest of REBUT
       reads that answer. REBUT's cost sums every call, the crashed one
@@ -132,7 +133,10 @@ acceptance:
       The witness drives four second fix turns: a second crash with no
       result event, a failure with an `api_error` result, a refusal with no
       attempt, and one whose extraction and re-prompt both fall outside the
-      schema.
+      schema. It also drives a second fix turn that returns with no error,
+      claims a fix for one blocker and leaves HEAD unmoved. Its why is
+      today's "claimed a fix for 1 blocker(s) and committed nothing" line,
+      with no crash sentence.
     witness: tests/test_rebut.py::test_a_second_fix_turn_that_records_nothing_ends_unjudged_naming_the_first_crash
     positive_case: >-
       In the same test, one fix turn that fails with an `api_error` result
@@ -144,6 +148,7 @@ acceptance:
       - "The crash's why applies only when the second fix turn also ended with no result event."
       - "The why names the second error and drops the first."
       - "A second fix turn that ends with no result event earns a third."
+      - "The crash's why is chosen by `first_fix_error` alone, so it replaces a second fix turn's own claimed-fix line."
     covers:
       - set: the ways a second fix turn records no rebuttal
         members:
@@ -161,6 +166,10 @@ acceptance:
             driven_by: "The why keeps today's sentence after a second fix turn, naming the second error alone."
           - member: the first error, before the second
             driven_by: "The why names the second error and drops the first."
+      - set: second fix turns that keep today's why
+        members:
+          - member: a claimed fix with no error and HEAD unmoved
+            driven_by: "The crash's why is chosen by `first_fix_error` alone, so it replaces a second fix turn's own claimed-fix line."
   - claim: >-
       Only a fix turn that raised with no result event and left HEAD
       unmoved is followed by a second fix turn, and only then is
@@ -171,7 +180,8 @@ acceptance:
       for each row. One is a crash with no result event that moved
       HEAD. Then come an `api_error` result, a turn ceiling, and the budget
       signal spelled by `terminal_reason` alone and by `subtype` alone.
-      Last is a failure carrying no attempt. Each makes one fix call and
+      Then a failure carrying no attempt, and last a crash with no result
+      event in the extraction, with HEAD unmoved. Each makes one fix call and
       leaves `first_fix_error` unset. A crash with no result event and HEAD
       unmoved makes two fix calls and sets it, with its floor at $0.30 and
       at $0.00.
@@ -186,6 +196,7 @@ acceptance:
       - "A raise with no result event is read from `terminal_reason` being unset, not from the attempt's floor."
       - "A failure with no attempt counts as a raise with no result event."
       - "The floor is read by truthiness, so a $0.00 floor earns no second fix turn."
+      - "Any `AgentFailed` in `run_rebuttal` whose attempt carries a floor sets the flag, the extraction's included."
     covers:
       - set: the fix turns that earn no second one
         members:
@@ -201,10 +212,12 @@ acceptance:
             driven_by: "A raise with no result event is read from `terminal_reason` being unset, not from the attempt's floor."
           - member: a failure with no attempt
             driven_by: "A failure with no attempt counts as a raise with no result event."
+          - member: an extraction crash with no result event and HEAD unmoved
+            driven_by: "Any `AgentFailed` in `run_rebuttal` whose attempt carries a floor sets the flag, the extraction's included."
       - set: the floors of a crash with HEAD unmoved
         members:
           - member: a nonzero floor
-            driven_by: "A raise with no result event is read from `terminal_reason` being unset, not from the attempt's floor."
+            driven_by: tests/test_rebut.py::test_only_a_fix_turn_with_no_result_event_and_head_unmoved_is_followed_by_a_second_fix_turn
           - member: a $0.00 floor
             driven_by: "The floor is read by truthiness, so a $0.00 floor earns no second fix turn."
   - claim: >-
@@ -233,7 +246,8 @@ acceptance:
       "made no argument". Both costs reach the rows and the spend. In a
       cell with a $12.00 budget, a crash, a second fix turn that moves HEAD
       and a re-run red on form gates alone leave the repair turn $7.15. That
-      is $12.00 less IMPLEMENT's $0.75 and REBUT's $3.00, $1.00 and $0.10.
+      is $12.00 less the $0.75 spent before REBUT (plan, implement and four
+      lens turns) and REBUT's $3.00, $1.00 and $0.10.
       Each row reads its state from the outcome and the `TaskOutcome` event.
     witness: tests/test_session.py::test_a_second_fix_turn_draws_on_rebuts_own_cap_and_a_budget_signal_still_ends_exhausted
     positive_case: >-
@@ -344,7 +358,7 @@ extraction and the verdict, each adding its reserve to the limit so far
 (`saffron/phases/rebut.py:291`). So today a second call would draw on what
 the crash left of the rebuttal turn's pool. A form-gate repair turn's
 remainder subtracts `cap.spent` from the budget (`saffron/cell/session.py:3774`),
-and the turn runs only while that sum is under it (`:3937`).
+and the turn starts only while that sum is under it (`:3937`).
 
 **The carry.** The fix turn passes the implement turn's cost as
 `last_cost_usd` (`saffron/phases/rebut.py:279-281`). A turn with no result
@@ -361,7 +375,7 @@ turn. The ledger holds no REBUT fix turn resumed that way.
 ## Problem
 
 A fix turn whose agent dies before any result event, with HEAD where it
-was, made no attempt at the blockers. §5.6 grants one attempt, and REBUT
+was, did nothing about the blockers. §5.6 grants one fix turn, and REBUT
 spends it on the crash. The task ends `REBUTTAL_UNJUDGED` with every blocker
 unjudged, and its line says the rebuttal "moved no commit and made no
 argument". It names a silence when the agent crashed.
@@ -374,10 +388,11 @@ argument". It names a silence when the agent crashed.
   2026-12-01.
 - **A crash after HEAD moved.** HEAD holds what it did, and today's path
   stands.
-- **A crash in the extraction or its re-prompt.** The fix turn ran there,
-  and today's path stands.
+- **A crash in the extraction or its re-prompt.** The fix turn ended
+  there, and today's path stands. Criterion 3 drives this row.
 - **A second fix turn that is read and records nothing.** With no error,
-  today's "recorded nothing" or "claimed a fix" line stands.
+  today's "recorded nothing" or "claimed a fix" line stands. Criterion 2
+  drives the claimed fix.
 - **The sizes of REBUT's cap and reserves.** They stay $10.00, $4.00 and
   $2.00.
 - **The cut rules in `_RebutCap.wrap`.** They read a second fix turn as they
@@ -414,7 +429,7 @@ are both set, before its other no-move branches.
 `_RebutCap.open` then sets the limit to what REBUT already spent plus the
 whole cap. It clears the cut and the mark as it does for a reserve. Keep
 `spent` counting the crash, since the repair turn's remainder reads it.
-Update the class's docstring and `open`'s for the new stage. This diff
+Update the class's docstring and `open`'s for the fresh cap. This diff
 touches `saffron/cell/**`, so the task runs at `risk: elevated` and `size`
 blocks.
 
@@ -457,7 +472,11 @@ need a `run_rebut` whose HEAD answers change between calls. The module's
 `_run` measures a constant. A fake raise with no result event is an
 `AgentFailed` whose attempt has no session and no `terminal_reason`. Its
 subtype is `"error"`, its `bound` the one under test, and its
-`cost_floor_usd_est` set, $0.00 in one row. The
+`cost_floor_usd_est` set, $0.00 in one row. That row's fake carries
+`cost_usd_est` 2.00, which is `max(floor, carry)` as
+`saffron/phases/implement.py:392` charges. In criterion 1, the row whose
+second fix turn moves HEAD has its extraction record `fixed`. An `argued`
+answer reaches the verdicts whether or not HEAD is measured again. The
 module's `_agent` records each call's kwargs, `resume` and `last_cost_usd`
 among them. Give the recorder and the `emit` one list, so the REBUT line's
 place between the two fix calls is read off one timeline. In
