@@ -4,7 +4,7 @@ title: "A finish whose publish escalates cannot be rerun once its end review is 
 status: open
 tier: 2
 filed: 2026-12-01
-specs: []
+specs: [SA-0467]
 prs: [1382, 1384]
 commits: []
 cites: [§5.7]
