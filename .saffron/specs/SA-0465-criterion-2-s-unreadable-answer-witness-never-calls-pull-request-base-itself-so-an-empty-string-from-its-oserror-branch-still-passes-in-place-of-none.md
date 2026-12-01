@@ -50,9 +50,9 @@ forbidden:
   - tests/test_follow_up.py
   - tests/test_regate.py
   - tests/test_package.py
-budget_usd: 15
+budget_usd: 20
 max_attempts: 2
-max_turns: 30
+max_turns: 90
 risk: standard
 acceptance:
   - claim: >-
