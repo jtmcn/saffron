@@ -4,7 +4,7 @@ title: "A REBUT agent that crashes leaves every blocker unjudged, and nothing re
 status: open
 tier: 1
 filed: 2026-12-01
-specs: []
+specs: [SA-0466]
 prs: [1381]
 commits: []
 cites: [§5.5]

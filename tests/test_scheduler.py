@@ -5078,10 +5078,10 @@ def test_a_stack_order_stacks_on_one_earlier_pull_request_and_refuses_a_spec_nam
 
 
 def test_saffron_queue_smoke_reproduces_this_repos_measured_queue(tmp_path, ledger):
-    """Re-measured 2026-12-01 for SA-0467. Sets: SA-0338-0343, 0350-0356, 0360-0365,
+    """Re-measured 2026-12-01 for SA-0466 and SA-0467. Sets: SA-0338-0343, 0350-0356, 0360-0365,
     0368-0369, 0371-0378, 0380-0381, 0384-0390, 0393-0396, 0399-0411, 0414-0419,
-    0421-0427, 0429-0432, 0444-0446, 0455-0458, 0462-0464, 0467. Taken: the pinned
-    candidates, which now hold SA-0444-0445, SA-0456-0458, SA-0462-0464 and SA-0467.
+    0421-0427, 0429-0432, 0444-0446, 0455-0458, 0462-0464, 0466-0467. Taken: the pinned
+    candidates, which now hold SA-0444-0445, SA-0456-0458, SA-0462-0464 and SA-0466-0467.
 
     Re-measured 2026-09-25, a hundred-and-first time: the spec loop's run 17
     retired `SA-0141` (#520) to `done/`, so `SA-0142` is the one candidate.
@@ -5866,6 +5866,7 @@ def test_saffron_queue_smoke_reproduces_this_repos_measured_queue(tmp_path, ledg
         "SA-0462",
         "SA-0463",
         "SA-0464",
+        "SA-0466",
         "SA-0467",
     }
     directory = tmp_path / "specs"
@@ -5887,6 +5888,7 @@ def test_saffron_queue_smoke_reproduces_this_repos_measured_queue(tmp_path, ledg
         "SA-0333",
         "SA-0337",
         "SA-0338",
+        "SA-0466",
         "SA-0200",
         "SA-0208",
         "SA-0215",
