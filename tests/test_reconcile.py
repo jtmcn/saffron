@@ -1468,6 +1468,7 @@ def test_each_state_reconcile_writes_reaches_the_origin_at_exit(routed_ledger):
 
 _DEFAULT = "trunk"  # Not "main", to catch a hardcoded guess.
 _MERGE_COMMIT = "e" * 40
+_LANDING_HEAD = "f" * 40  # A left row must not record it as merged.
 
 
 def _no_gh_call(argv):
@@ -1487,7 +1488,8 @@ def _landing_gh(pr_body, *, repo_view=None, compare=None):
             if isinstance(pr_body, str):
                 return subprocess.CompletedProcess(argv, 0, pr_body, "")
             asked = argv[argv.index("--json") + 1].split(",")
-            shown = {k: v for k, v in pr_body.items() if k in asked}
+            body = {"headRefOid": _LANDING_HEAD, **pr_body}
+            shown = {k: v for k, v in body.items() if k in asked}
             return subprocess.CompletedProcess(argv, 0, json.dumps(shown), "")
         if argv[:3] == ["gh", "repo", "view"]:
             assert "/pull/" not in argv[3]
@@ -1510,8 +1512,8 @@ def _landing_gh(pr_body, *, repo_view=None, compare=None):
 
 _LANDED = {"defaultBranchRef": {"name": _DEFAULT}}
 
-# Each case's own `gh` double and outcome, one of `moved`, `left` or
-# `unasked`. Driven in a single test, so the bare witness name collects.
+# Each case's `gh` double and outcome: `moved`, `left` or `unasked`. An
+# unreadable default branch sits beside base `main`, so a guess of it dies.
 _LANDING_CASES = [
     (
         "default-base-no-commit",
@@ -1609,30 +1611,26 @@ _LANDING_CASES = [
     ),
     (
         "repo-view-fails",
-        _landing_gh(
-            {"state": "MERGED", "baseRefName": "saffron/SA-0445"}, repo_view=None
-        ),
+        _landing_gh({"state": "MERGED", "baseRefName": "main"}, repo_view=None),
         ("unasked", None),
     ),
     (
         "repo-view-unparseable",
         _landing_gh(
-            {"state": "MERGED", "baseRefName": "saffron/SA-0445"},
+            {"state": "MERGED", "baseRefName": "main"},
             repo_view="not json",
         ),
         ("unasked", None),
     ),
     (
         "repo-view-wrong-shape",
-        _landing_gh(
-            {"state": "MERGED", "baseRefName": "saffron/SA-0445"}, repo_view="[]"
-        ),
+        _landing_gh({"state": "MERGED", "baseRefName": "main"}, repo_view="[]"),
         ("unasked", None),
     ),
     (
         "repo-view-null-ref",
         _landing_gh(
-            {"state": "MERGED", "baseRefName": "saffron/SA-0445"},
+            {"state": "MERGED", "baseRefName": "main"},
             repo_view=json.dumps({"defaultBranchRef": None}),
         ),
         ("unasked", None),
@@ -1640,7 +1638,7 @@ _LANDING_CASES = [
     (
         "repo-view-null-name",
         _landing_gh(
-            {"state": "MERGED", "baseRefName": "saffron/SA-0445"},
+            {"state": "MERGED", "baseRefName": "main"},
             repo_view=json.dumps({"defaultBranchRef": {"name": None}}),
         ),
         ("unasked", None),
@@ -1681,15 +1679,19 @@ def test_a_pull_request_merged_off_the_default_branch_leaves_its_task_as_it_was(
     confirmed to hold the pull request's merge commit, never its head. An
     untrustworthy answer leaves the row as it was and counts it unasked.
     It is never moved, and never named as left off the default branch."""
-    from saffron.reconcile import Left
+    from saffron.reconcile import MERGE_ONLY_STATES, PR_PENDING_STATES, Left
 
     repo_id = _repo(ledger)
-    for i, (name, gh, (kind, base)) in enumerate(_LANDING_CASES):
+    asked = sorted(PR_PENDING_STATES | MERGE_ONLY_STATES)
+    cases = [
+        (f"{name}-{state}", gh, outcome, state)
+        for name, gh, outcome in _LANDING_CASES
+        for state in asked
+    ]
+    for i, (name, gh, (kind, base), state) in enumerate(cases):
         spec_id = f"SA-LAND-{name}"
         url = f"https://github.com/owner/repo/pull/{1000 + i}"
-        task_id = _task(
-            ledger, repo_id, spec_id=spec_id, state="READY_FOR_REVIEW", pr_url=url
-        )
+        task_id = _task(ledger, repo_id, spec_id=spec_id, state=state, pr_url=url)
 
         result = reconcile(ledger, repo_id, gh=gh, spec_id=spec_id)
 
@@ -1703,13 +1705,13 @@ def test_a_pull_request_merged_off_the_default_branch_leaves_its_task_as_it_was(
             assert result.merged == [], name
             assert result.left == [Left(task_id, base)], name
             assert result.unasked == [], name
-            assert _state(ledger, task_id) == "READY_FOR_REVIEW", name
+            assert _state(ledger, task_id) == state, name
             assert _merged_head(ledger, task_id) is None, name
         else:
             assert result.merged == [], name
             assert result.left == [], name
             assert result.unasked == [task_id], name
-            assert _state(ledger, task_id) == "READY_FOR_REVIEW", name
+            assert _state(ledger, task_id) == state, name
             assert _merged_head(ledger, task_id) is None, name
 
 
@@ -1729,7 +1731,19 @@ def test_an_unsplittable_pull_request_url_is_unasked_with_no_gh_call(ledger, pr_
     task_id = _task(
         ledger, repo_id, spec_id="SA-9701", state="READY_FOR_REVIEW", pr_url=pr_url
     )
-    gh = _landing_gh({"state": "MERGED", "baseRefName": "saffron/SA-0445"})
+    landing = _landing_gh(
+        {
+            "state": "MERGED",
+            "baseRefName": "saffron/SA-0445",
+            "mergeCommit": {"oid": _MERGE_COMMIT},
+        },
+        repo_view=_LANDED,
+        compare="behind",
+    )
+
+    def gh(argv):
+        assert argv[:3] == ["gh", "pr", "view"], argv
+        return landing(argv)
 
     result = reconcile(ledger, repo_id, gh=gh)
 

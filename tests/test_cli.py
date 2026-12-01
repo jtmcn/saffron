@@ -6371,6 +6371,7 @@ def _adopt_landing_gh(
     head_branch,
     number,
     carried_body,
+    carried_url,
     repo_view=None,
     compare=None,
     head_sha="c" * 40,
@@ -6397,6 +6398,8 @@ def _adopt_landing_gh(
                 "headRefName": head_branch,
             }
             return subprocess.CompletedProcess(argv, 0, json.dumps(payload), "")
+        if argv[3] != carried_url:
+            return subprocess.CompletedProcess(argv, 1, "", "no such pr")
         asked = argv[argv.index("--json") + 1].split(",")
         shown = {k: v for k, v in carried_body.items() if k in asked}
         return subprocess.CompletedProcess(argv, 0, json.dumps(shown), "")
@@ -6428,7 +6431,15 @@ _LEFT_MOVES = [
 # refusal: `(carried_body, repo_view, compare)`, `None` failing that call.
 _LEFT_REFUSALS = [
     ({"state": "OPEN"}, None, None),
-    ({"state": "CLOSED"}, None, None),
+    (
+        {
+            "state": "CLOSED",
+            "baseRefName": "saffron/SA-0445",
+            "mergeCommit": {"oid": "e" * 40},
+        },
+        _LEFT_REPO_VIEW,
+        "ahead",
+    ),
     ({"state": "MERGED", "baseRefName": "main"}, _LEFT_REPO_VIEW, None),
     (
         {
@@ -6539,6 +6550,7 @@ def test_adopt_moves_a_task_off_a_pull_request_merged_off_the_default_branch(
                 "baseRefName": "saffron/SA-0445",
                 "mergeCommit": {"oid": "e" * 40},
             },
+            carried_url=carried_url,
             repo_view=_LEFT_REPO_VIEW,
             compare=compare_status,
             head_sha=head_sha,
