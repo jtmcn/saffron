@@ -164,14 +164,17 @@ acceptance:
       `saffron finish` makes the same edit before `run_stack_batch` starts
       the end review. The step runs after the readiness probe passes, and
       after the end review row and finishing row refusals. It walks each
-      layer above a bottom layer with no predecessor, bottom to top. In
-      the witness, both layers' pull requests target the default branch.
+      layer above a bottom layer with no predecessor, bottom to top, and
+      never reads that bottom layer's base. In the witness, both layers'
+      pull requests target the default branch.
       `SY-1` is edited onto the stack base's branch and `SY-2` onto
       `SY-1`'s, each read before and after its edit. All six `gh` calls
-      come before `run_stack_batch` is called. An unreadable base, and a
-      base naming another layer of the batch, get no edit and no refusal.
-      Neither reads the default branch, which the witness makes
-      unreachable there. Every other outcome prints one `saffron: finish
+      come before `run_stack_batch` is called. Four bases get no edit and
+      no refusal: an unreadable one, an empty one, one equal to `wanted`,
+      and one naming another layer of the batch in `stack_layers`. None
+      reads the default branch, which the witness makes unreachable
+      there. A layer whose stack base task has no row is not read either.
+      The stack base's branch on an upper layer counts as unrelated. Every other outcome prints one `saffron: finish
       refused:` line and exits 2. An unrelated base refuses with no edit,
       as `SY-2's pull request targets elsewhere, not <wanted>`. So does an
       edit that exits non-zero, or exits 0 while the base still reads as
@@ -186,6 +189,11 @@ acceptance:
       with no `gh` call.
     witness: tests/test_cli.py::test_saffron_finish_retargets_each_layer_onto_its_predecessor_before_its_end_review
     wrong_versions:
+      - "Only a `None` base counts as unreadable, so an empty base reads the default branch and refuses."
+      - "A stack base task with no row refuses the finish."
+      - "A bottom layer with no predecessor has its base read too, so `SY-1` on an unrelated branch refuses."
+      - "The default branch is read before a base equal to `wanted` is skipped, so an unreachable default branch refuses that stack."
+      - "The step reuses `_finish`'s `layer_branches`, which adds the stack base's branch, so `SY-2` on that branch is left alone."
       - "`saffron finish` edits nothing and leaves the edit to `publish_finish`, which runs only after the end review."
       - "A refusal line is printed and the finish still calls `run_stack_batch`."
       - "An edit whose base reads back as the default branch is left for the end review, so the finish exits 0."
@@ -210,6 +218,14 @@ acceptance:
         members:
           - member: an unreadable base
             driven_by: "An unreadable base refuses the finish."
+          - member: an empty base
+            driven_by: "Only a `None` base counts as unreadable, so an empty base reads the default branch and refuses."
+          - member: a base equal to `wanted`
+            driven_by: "The default branch is read before a base equal to `wanted` is skipped, so an unreachable default branch refuses that stack."
+          - member: a stack base task with no row
+            driven_by: "A stack base task with no row refuses the finish."
+          - member: a bottom layer with no predecessor, never read
+            driven_by: "A bottom layer with no predecessor has its base read too, so `SY-1` on an unrelated branch refuses."
           - member: another layer's branch
             driven_by: "A base naming another layer of the batch is refused as unrelated."
           - member: either, with the default branch unreachable
@@ -218,6 +234,8 @@ acceptance:
         members:
           - member: an unrelated base
             driven_by: "An unrelated base is left for the end review to judge, so the finish exits 0."
+          - member: the stack base's branch on an upper layer
+            driven_by: "The step reuses `_finish`'s `layer_branches`, which adds the stack base's branch, so `SY-2` on that branch is left alone."
           - member: an edit that exits non-zero
             driven_by: "An edit whose base reads back as the default branch is left for the end review, so the finish exits 0."
           - member: an edit that exits 0 while the base reads back unchanged
@@ -331,6 +349,11 @@ re-read refusal covers a read that does not.
    it reads the base, in this order:
    - Unreadable or empty, equal to `wanted`, or another layer's branch of
      the same batch: skip it. The default branch is not read for these.
+     The batch's layers are its `stack_layers` rows, the set the
+     resolver's `_BATCH_LAYER_BRANCH` reads (`saffron/end_review.py:108-113`).
+     Do not reuse `_finish`'s `layer_branches`, which adds the stack base's
+     branch (`saffron/cli.py:2907-2917`). A stack base's branch on an upper
+     layer is unrelated and refuses.
    - Otherwise read the default branch. A base naming anything else
      refuses with no edit.
    - A base naming the default branch is edited and read again. A base
@@ -345,7 +368,7 @@ re-read refusal covers a read that does not.
    `_guarded_gh([])` and the default branch read through
    `package_phase.default_branch(pinned.url, cwd=pinned.mirror)`. That
    puts it after the end review row and finishing row refusals
-   (`saffron/cli.py:2856-2867`) and after the readiness probe. On a
+   (`saffron/cli.py:2856-2868`) and after the readiness probe. On a
    sentence, or a `PackageError`, print one `_FINISH_REFUSED` line naming
    it and return 2. Update `_finish`'s docstring, which says the readiness
    probe runs last. It is ten lines at base, the `prose` limit. It and
@@ -392,6 +415,11 @@ re-read refusal covers a read that does not.
   A deleted branch fails the edit and refuses the finish. A branch that
   still exists takes the edit. A later merge of the moved pull request
   then lands on that merged branch, off the default branch.
+- The three bases the new step skips and the resolver accepts: another
+  batch layer's branch, an unreadable base and a stack base task with no
+  row. `publish_finish` still escalates each after the end review is
+  paid (`saffron/finish.py:544-558`). b-e556a8's shape remains for those
+  three, so the item stays `partial`.
 - A bottom layer with no predecessor. The new step reads no base for it.
   An unrelated base there still reaches the resolver, which files every
   lens `error` and holds the rows, as at base.
