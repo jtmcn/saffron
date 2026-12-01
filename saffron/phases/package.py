@@ -1166,10 +1166,11 @@ def push_unpackaged_work(
     ran `exhausted` and produced nothing, named by `package_refusal`. It
     pushes onto the tree the cell built on, never the default branch, so no
     merge and no `MERGE_FAILED`. The branch is `saffron/<SPEC-ID>`, pushed
-    with the same force-with-lease PACKAGE uses. It refuses beside another
-    row at `READY_FOR_REVIEW`, or a pull request on one in
-    `{"EXHAUSTED", "CHANGES_REQUESTED", "APPROVED"} | STALE_PUSH_STATES`.
-    Only a diff `scope` passes. Writes only `ledger.record_push`. Never raises.
+    with the same force-with-lease PACKAGE uses. It refuses when its own row
+    carries a pull request, or another row does at `READY_FOR_REVIEW` or in
+    `{"EXHAUSTED", "CHANGES_REQUESTED", "APPROVED"} | STALE_PUSH_STATES`. It
+    refuses a branch holding a sha this spec never pushed. Only a diff
+    `scope` passes. Writes only `ledger.record_push`. Never raises.
     """
     if emit is None:
         # Same default `package()` and `run_task` both fall back to: a caller

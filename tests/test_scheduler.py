@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 import shutil
@@ -4834,6 +4835,17 @@ def test_a_stack_order_names_a_kept_adopts_untrusted_push_and_the_adopt_remedy(
         ledger.record_push(row, sha, trusted=False)
         return row
 
+    def _bare_adopted_row(dep_id, sha):
+        """Adopted untrusted in the stale state, over no earlier push."""
+        row = _task_at(ledger, repo_id, spec_id=dep_id, spec_sha="s", state=state)
+        ledger._db.execute(
+            "UPDATE tasks SET branch = ? WHERE task_id = ?", (f"saffron/{dep_id}", row)
+        )
+        ledger._db.commit()
+        ledger.adopt_pull_request(row, f"https://example.invalid/{dep_id}-adopted")
+        ledger.record_push(row, sha, trusted=False)
+        return row
+
     def _nopush_row(dep_id):
         """Never pushed at all, in the stale state from creation."""
         return _task_at(ledger, repo_id, spec_id=dep_id, spec_sha="s", state=state)
@@ -4863,11 +4875,11 @@ def test_a_stack_order_names_a_kept_adopts_untrusted_push_and_the_adopt_remedy(
         ledger.record_push(row, "abc", trusted=False)
         return row
 
-    # Kind 1 and 2 are the two adopted shapes, 40- and 64-hex sha.
+    # Kind 1 adopts over an earlier push, kind 2 over none (64-hex sha).
     # Kind 3, 4 and 5 keep the base cause and `_MERGE_OR_RERUN`.
     kinds = {
         1: ("adopted", lambda dep_id: _adopted_row(dep_id, "a" * 40)),
-        2: ("adopted", lambda dep_id: _adopted_row(dep_id, "b" * 64)),
+        2: ("adopted", lambda dep_id: _bare_adopted_row(dep_id, "b" * 64)),
         3: ("base", _nopush_row),
         4: ("base", _earlier_push_row),
         5: ("base", _unresolved_adopted_row),
@@ -6699,7 +6711,6 @@ def test_the_comment_above_stale_push_states_names_none_of_its_readers():
     none of the modules or functions that read the set, found by `ast` over
     every module under `saffron/`. It still says a row in either state needs
     a push recorded in that same state (b-10db37)."""
-    import ast as _ast
 
     repo_root = Path(__file__).resolve().parents[1]
     saffron_dir = repo_root / "saffron"
@@ -6707,19 +6718,19 @@ def test_the_comment_above_stale_push_states_names_none_of_its_readers():
     readers: set[str] = set()
     for path in sorted(saffron_dir.rglob("*.py")):
         try:
-            tree = _ast.parse(path.read_text())
+            tree = ast.parse(path.read_text())
         except SyntaxError:
             continue
-        for node in _ast.walk(tree):
+        for node in ast.walk(tree):
             if (
-                isinstance(node, _ast.ImportFrom)
+                isinstance(node, ast.ImportFrom)
                 and node.module == "saffron.scheduler"
                 and any(alias.name == "STALE_PUSH_STATES" for alias in node.names)
             ):
                 readers.add(path.stem)
-            if isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
-                for inner in _ast.walk(node):
-                    if isinstance(inner, _ast.Name) and inner.id == "STALE_PUSH_STATES":
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for inner in ast.walk(node):
+                    if isinstance(inner, ast.Name) and inner.id == "STALE_PUSH_STATES":
                         readers.add(node.name)
                         break
 
@@ -6757,7 +6768,6 @@ def test_each_text_listing_the_stale_push_states_names_the_set_or_both():
     `STALE_PUSH_STATES`, or both `REBUTTAL_UNJUDGED` and `REVIEW_INCOMPLETE`
     (b-10db37). `push_unpackaged_work`'s docstring is ten lines or fewer,
     counted as the `prose` gate counts them."""
-    import ast as _ast
 
     repo_root = Path(__file__).resolve().parents[1]
 
@@ -6766,14 +6776,14 @@ def test_each_text_listing_the_stale_push_states_names_the_set_or_both():
             "REBUTTAL_UNJUDGED" in text and "REVIEW_INCOMPLETE" in text
         )
 
-    package_tree = _ast.parse((repo_root / "saffron/phases/package.py").read_text())
+    package_tree = ast.parse((repo_root / "saffron/phases/package.py").read_text())
     push_doc = next(
-        _ast.get_docstring(node, clean=False)
-        for node in _ast.walk(package_tree)
-        if isinstance(node, _ast.FunctionDef) and node.name == "push_unpackaged_work"
+        ast.get_docstring(node, clean=False)
+        for node in ast.walk(package_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "push_unpackaged_work"
     )
-    migrate_tree = _ast.parse((repo_root / "saffron/record/migrate.py").read_text())
-    migrate_doc = _ast.get_docstring(migrate_tree, clean=False)
+    migrate_tree = ast.parse((repo_root / "saffron/record/migrate.py").read_text())
+    migrate_doc = ast.get_docstring(migrate_tree, clean=False)
 
     assert push_doc is not None
     assert migrate_doc is not None

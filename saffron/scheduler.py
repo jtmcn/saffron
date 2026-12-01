@@ -187,11 +187,11 @@ def _stale_push_state(row: sqlite3.Row) -> bool:
 def _adopted_untrusted_push(row: sqlite3.Row) -> bool:
     """Whether a `_stale_push_state` row's own push was a kept `saffron
     adopt`'s, recorded untrusted (b-10db37). True only when
-    `pushed_in_state` is `None`, meaning no trusted push in any state.
-    `pushed_sha` must also be a resolved sha, not the unresolved
-    placeholder an untrusted push can also carry. A push recorded in an
-    earlier state leaves `pushed_in_state` set to that state, so it
-    never reads as adopted here."""
+    `pushed_in_state` is `None` and `pushed_sha` is a resolved sha. A
+    row from before that column, or a migrated one, also carries `None`.
+    An untrusted push whose sha does not resolve never reads as adopted.
+    A push recorded in an earlier state leaves `pushed_in_state` set to
+    that state, so it never reads as adopted here."""
     return row["pushed_in_state"] is None and bool(
         _RESOLVED_SHA.fullmatch(row["pushed_sha"] or "")
     )
