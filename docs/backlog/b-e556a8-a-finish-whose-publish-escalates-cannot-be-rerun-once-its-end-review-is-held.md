@@ -23,8 +23,10 @@ holds an end review". The delegate pushed the finishing layer by hand as
 #1384 and wrote no `record_stack_finish` fact.
 
 The skill's step 2 never says to retarget each layer's pull request to its
-ledger predecessor before the finish. Every PR PACKAGE opens targets the
-default branch.
+ledger predecessor before the finish. PACKAGE opens a stacked layer's pull
+request on its predecessor's branch, and on the default branch only once
+that predecessor is merged (`saffron/phases/package.py:744-774`). #1382
+and #1383 targeted `main` because they were opened by hand.
 
 ## Done looks like
 

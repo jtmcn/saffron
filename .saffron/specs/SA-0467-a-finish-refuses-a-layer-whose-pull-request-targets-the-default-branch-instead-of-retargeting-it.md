@@ -3,7 +3,7 @@ id: SA-0467
 title: "A finish refuses a layer whose pull request targets the default branch instead of retargeting it, and the refusal holds an end review, so the finish cannot be repeated"
 type: bug
 priority: 2
-estimated_lines: 99
+estimated_lines: 103
 estimate_measured: true
 touches:
   - saffron/finish.py
@@ -162,28 +162,43 @@ acceptance:
       sees a push.
   - claim: >-
       `saffron finish` makes the same edit before `run_stack_batch` starts
-      the end review. In the witness,
-      both layers' pull requests target the default branch. `SY-1` is
-      edited onto the stack base's branch and `SY-2` onto `SY-1`'s, each
-      read before and after its edit. All six `gh` calls come before
-      `run_stack_batch` is called. A base naming another branch, or an
-      unreadable one, gets no edit and no refusal, and is left for the
-      end review to judge. A refused edit prints one line,
-      `saffron: finish refused: SY-2's pull request targets main, not
-      <wanted>`, with `SY-1`'s branch as `<wanted>`, and exits 2. A default branch that
-      cannot be read prints one `saffron: finish refused:` line naming the
-      `PackageError` and exits 2, with no edit made. Neither calls
-      `run_stack_batch`, so the batch holds no end review row and a later
-      `saffron finish` on it runs.
+      the end review. The step runs after the readiness probe passes, and
+      after the end review row and finishing row refusals. It walks each
+      layer above a bottom layer with no predecessor, bottom to top. In
+      the witness, both layers' pull requests target the default branch.
+      `SY-1` is edited onto the stack base's branch and `SY-2` onto
+      `SY-1`'s, each read before and after its edit. All six `gh` calls
+      come before `run_stack_batch` is called. An unreadable base, and a
+      base naming another layer of the batch, get no edit and no refusal.
+      Neither reads the default branch, which the witness makes
+      unreachable there. Every other outcome prints one `saffron: finish
+      refused:` line and exits 2. An unrelated base refuses with no edit,
+      as `SY-2's pull request targets elsewhere, not <wanted>`. So does an
+      edit that exits non-zero, or exits 0 while the base still reads as
+      `main`, with `main` as the base named. A base that cannot be read
+      after the edit refuses with `nothing readable`. `<wanted>` is
+      `SY-1`'s branch in each. A default branch that cannot be read
+      refuses with the `PackageError`'s text and no edit, for a default
+      branch base and for an unrelated one. No refusal calls
+      `run_stack_batch`, so the batch holds no end review row, and a
+      later `saffron finish` after a refused edit runs. A batch already
+      holding an end review row, and a failed readiness probe, refuse
+      with no `gh` call.
     witness: tests/test_cli.py::test_saffron_finish_retargets_each_layer_onto_its_predecessor_before_its_end_review
     wrong_versions:
       - "`saffron finish` edits nothing and leaves the edit to `publish_finish`, which runs only after the end review."
-      - "A refused edit prints its refusal line and the finish still calls `run_stack_batch`."
-      - "A refused edit is left for the end review to judge, so the finish exits 0."
+      - "A refusal line is printed and the finish still calls `run_stack_batch`."
+      - "An edit whose base reads back as the default branch is left for the end review, so the finish exits 0."
+      - "The edit's exit code alone decides, so an edit that exits 0 counts as taken whatever the base reads back."
+      - "A base that cannot be read after the edit is skipped like an unreadable base, so the finish exits 0."
       - "A `PackageError` from reading the default branch escapes `saffron finish`."
       - "Only a layer whose predecessor is in the batch is edited, so `SY-1`, on the stack base, keeps the default branch."
-      - "`saffron finish` edits any base that differs from `wanted`, so `SY-2` on an unrelated branch is moved."
-      - "`saffron finish` refuses a layer whose base cannot be read."
+      - "An unrelated base is left for the end review to judge, so the finish exits 0."
+      - "An unreadable base refuses the finish."
+      - "A base naming another layer of the batch is refused as unrelated."
+      - "The default branch is read before an unreadable base or another layer's branch is skipped, so an unreachable default branch refuses those stacks too."
+      - "The edit step runs before the end review row check, so a batch holding an end review still sees `gh` calls."
+      - "The edit step runs before the readiness probe, so a failed probe still sees `gh` calls."
     covers:
       - set: the layer's ledger predecessor
         members:
@@ -191,25 +206,46 @@ acceptance:
             driven_by: "Only a layer whose predecessor is in the batch is edited, so `SY-1`, on the stack base, keeps the default branch."
           - member: a layer of the same batch (`SY-2`)
             driven_by: tests/test_cli.py::test_saffron_finish_retargets_each_layer_onto_its_predecessor_before_its_end_review
-      - set: the bases `saffron finish` leaves alone
+      - set: the bases the step leaves alone
         members:
-          - member: an unrelated branch
-            driven_by: "`saffron finish` edits any base that differs from `wanted`, so `SY-2` on an unrelated branch is moved."
           - member: an unreadable base
-            driven_by: "`saffron finish` refuses a layer whose base cannot be read."
+            driven_by: "An unreadable base refuses the finish."
+          - member: another layer's branch
+            driven_by: "A base naming another layer of the batch is refused as unrelated."
+          - member: either, with the default branch unreachable
+            driven_by: "The default branch is read before an unreadable base or another layer's branch is skipped, so an unreachable default branch refuses those stacks too."
       - set: how the edit step refuses
         members:
-          - member: a refused edit
-            driven_by: "A refused edit prints its refusal line and the finish still calls `run_stack_batch`."
+          - member: an unrelated base
+            driven_by: "An unrelated base is left for the end review to judge, so the finish exits 0."
+          - member: an edit that exits non-zero
+            driven_by: "An edit whose base reads back as the default branch is left for the end review, so the finish exits 0."
+          - member: an edit that exits 0 while the base reads back unchanged
+            driven_by: "The edit's exit code alone decides, so an edit that exits 0 counts as taken whatever the base reads back."
+          - member: a base unreadable after the edit
+            driven_by: "A base that cannot be read after the edit is skipped like an unreadable base, so the finish exits 0."
           - member: a default branch that cannot be read
             driven_by: "A `PackageError` from reading the default branch escapes `saffron finish`."
+          - member: any refusal, which starts no end review
+            driven_by: "A refusal line is printed and the finish still calls `run_stack_batch`."
+      - set: the refusals that come first
+        members:
+          - member: a batch already holding an end review row
+            driven_by: "The edit step runs before the end review row check, so a batch holding an end review still sees `gh` calls."
+          - member: a failed readiness probe
+            driven_by: "The edit step runs before the readiness probe, so a failed probe still sees `gh` calls."
+          - member: no step at all, the edit left to `publish_finish`
+            driven_by: "`saffron finish` edits nothing and leaves the edit to `publish_finish`, which runs only after the end review."
     positive_case: >-
       The same witness's first case sees `run_stack_batch` called once,
-      after all six `gh` calls, through the same spy. The refused case's
-      second `saffron finish` sees it called again. So the empty spy in
-      the two refusals comes from a spy that records a start. The first
+      after all six `gh` calls, through the same spy. A later `saffron
+      finish` after a refused edit sees it called again. So the empty spy
+      in each refusal comes from a spy that records a start. The first
       case's call record holds both edits, so the record that holds none
-      for an unrelated or unreadable base is one that sees an edit.
+      for an unrelated base, an unreachable default branch, a held end
+      review or a failed probe is one that sees `gh` calls. The default
+      branch fake records a read in the refusing cases, so the empty read
+      record for an unreadable base is one that sees a read.
 ---
 
 ## Context
@@ -263,11 +299,18 @@ review. What the code does at base:
   `HostToolExecInTest` for one that does.
 
 `gh pr edit [<number> | <url> | <branch>] --base <branch>` changes a pull
-request's base (`gh pr edit --help`, gh 2.106.0 on this host). It was not
-run live, since it writes to GitHub. This spec assumes, unmeasured, that
-GitHub refuses a base branch the repository lacks and an unknown pull
-request, and that gh then exits non-zero. The fake's refusals rest on that
-reading of GitHub's pull request API, not on a run.
+request's base (`gh pr edit --help`, gh 2.106.0 on this host). Measured
+on 2026-12-01 with gh 2.106.0, from a directory outside any repository,
+with no write made:
+- `gh pr edit https://github.com/jtmcn/saffron/pull/999999 --base main`
+  exits 1.
+- `gh pr edit <a merged pull request's url> --base
+  saffron/no-such-branch-xyz` exits 1, and that pull request's base stays
+  `main`.
+
+The fakes refuse both shapes the same way. Whether a base read straight
+after a successful edit always shows the new base is unmeasured. The
+re-read refusal covers a read that does not.
 
 ## Problem
 
@@ -283,20 +326,31 @@ reading of GitHub's pull request API, not on a run.
    before the comparison. Any mismatch after that escalates with the
    existing line. The escalation for any other base is unchanged.
 4. Add a public function in `saffron/finish.py` that walks a batch's
-   layers bottom to top with the same predicate. It skips a layer with no
-   predecessor and a stack base with no row. It also skips an unreadable
-   base, one already equal to `wanted`, and one naming another branch.
-   It returns the first failed edit's sentence from
+   layers bottom to top. It reads no base for a layer with no
+   predecessor, and skips a stack base with no row. For each other layer
+   it reads the base, in this order:
+   - Unreadable or empty, equal to `wanted`, or another layer's branch of
+     the same batch: skip it. The default branch is not read for these.
+   - Otherwise read the default branch. A base naming anything else
+     refuses with no edit.
+   - A base naming the default branch is edited and read again. A base
+     that does not read back as `wanted` refuses.
+
+   A refusal returns the sentence from
    `end_review.pull_request_base_message`, without the `ESCALATE` prefix,
-   or `None`. Take the default branch as a callable, and call it only
-   after a base differs from `wanted`.
+   with `nothing readable` for an unreadable re-read. Otherwise return
+   `None`. Take the default branch as a callable, so a `PackageError`
+   from it reaches the caller.
 5. In `_finish`, call that function once `pinned` is built, with
    `_guarded_gh([])` and the default branch read through
-   `package_phase.default_branch(pinned.url, cwd=pinned.mirror)`, after
-   the readiness probe passes. On a
+   `package_phase.default_branch(pinned.url, cwd=pinned.mirror)`. That
+   puts it after the end review row and finishing row refusals
+   (`saffron/cli.py:2856-2867`) and after the readiness probe. On a
    sentence, or a `PackageError`, print one `_FINISH_REFUSED` line naming
    it and return 2. Update `_finish`'s docstring, which says the readiness
-   probe runs last. It is ten lines at base, the `prose` limit.
+   probe runs last. It is ten lines at base, the `prose` limit. It and
+   the `finish` help text (`saffron/cli.py:266-271`) say the command
+   pushes nothing itself. Add that it can edit a pull request's base.
 6. Existing tests that pin the old behaviour, all in touched files:
    - `tests/test_finish.py`'s `_FakeGh` raises on any `gh pr edit`. Teach
      it to answer one. It moves `bases[url]` only for a known pull request
@@ -335,7 +389,12 @@ reading of GitHub's pull request API, not on a run.
   and pushes where it escalated at base.
 - A layer whose predecessor merged before PACKAGE. PACKAGE then opens it
   on the default branch, and this spec edits it onto the merged branch.
-  A deleted branch fails the edit and refuses the finish.
+  A deleted branch fails the edit and refuses the finish. A branch that
+  still exists takes the edit. A later merge of the moved pull request
+  then lands on that merged branch, off the default branch.
+- A bottom layer with no predecessor. The new step reads no base for it.
+  An unrelated base there still reaches the resolver, which files every
+  lens `error` and holds the rows, as at base.
 - Any check that a layer's head descends from `wanted` before the edit.
   The edit trusts the ledger. A hand-opened layer cut from another branch
   is moved onto `wanted`, and the resolver then raises its containment
