@@ -811,10 +811,16 @@ def test_a_parent_branch_the_mirror_cannot_reach_is_an_unstacked_cell(
 
 def _gh_by_url(urls_asked, answers):
     """A `gh` double keyed by the exact pull request url in `argv`, the shape
-    `b-877e93`'s three witnesses share: each records every url it is asked
-    about and answers only the ones a caller declared."""
+    `b-877e93`'s three witnesses share: each records every `gh pr view` url
+    it is asked about and answers only the ones a caller declared, defaulting
+    every other one to `OPEN`. `gh repo view` always answers `main`, and is
+    not logged to `urls_asked` (b-72892c)."""
 
     def fake_gh(argv):
+        if argv[:3] == ["gh", "repo", "view"]:
+            return subprocess.CompletedProcess(
+                argv, 0, json.dumps({"defaultBranchRef": {"name": "main"}}), ""
+            )
         url = argv[3]
         urls_asked.append(url)
         answer = answers.get(url, {"state": "OPEN", "reviewDecision": None})
@@ -891,42 +897,54 @@ def test_saffron_cell_cuts_from_the_default_branch_once_its_parents_newest_task_
         for other in {"MERGED", "REJECTED", "CHANGES_REQUESTED"} - {expected_state}:
             assert other not in lines[0].detail
 
+    # `older` stays ORPHANED through cases 1-4, asked every scan now (b-72892c).
     # 1. The newer task is READY_FOR_REVIEW, and gh answers merged.
-    answers[newer_pr] = {"state": "MERGED", "reviewDecision": None}
-    run_and_check("MERGED", [newer_pr])
+    answers[newer_pr] = {
+        "state": "MERGED",
+        "reviewDecision": None,
+        "baseRefName": "main",
+    }
+    run_and_check("MERGED", [older_pr, newer_pr])
 
     # 2. Nothing is reset, so the newer task is already MERGED, not asked.
-    run_and_check("MERGED", [])
+    # The older one, still ORPHANED, is asked again regardless.
+    run_and_check("MERGED", [older_pr])
 
     # 3. The newer task is APPROVED, and gh answers merged.
     ledger.set_task_state(newer, "APPROVED")
-    run_and_check("MERGED", [newer_pr])
+    run_and_check("MERGED", [older_pr, newer_pr])
 
     # 4. The newer task is READY_FOR_REVIEW, and gh answers CLOSED.
     ledger.set_task_state(newer, "READY_FOR_REVIEW")
     answers[newer_pr] = {"state": "CLOSED", "reviewDecision": None}
-    run_and_check("REJECTED", [newer_pr])
+    run_and_check("REJECTED", [older_pr, newer_pr])
 
     # 5. Both tasks are READY_FOR_REVIEW. gh answers open for the older
     # one and merged for the newer one.
     ledger.set_task_state(older, "READY_FOR_REVIEW")
     ledger.set_task_state(newer, "READY_FOR_REVIEW")
     answers[older_pr] = {"state": "OPEN", "reviewDecision": None}
-    answers[newer_pr] = {"state": "MERGED", "reviewDecision": None}
+    answers[newer_pr] = {
+        "state": "MERGED",
+        "reviewDecision": None,
+        "baseRefName": "main",
+    }
     run_and_check("MERGED", [older_pr, newer_pr])
 
     assert state_of(older) == "READY_FOR_REVIEW"
     assert state_of(sibling) == "READY_FOR_REVIEW"
 
     # 6. A dead newest task does not decide. The older waiting task stacks.
+    # The ORPHANED newer row is asked too, and here answers open (b-72892c).
     ledger.set_task_state(newer, "ORPHANED")
+    answers[newer_pr] = {"state": "OPEN", "reviewDecision": None}
     urls_asked.clear()
     before = len(read_log(tmp_path / "out" / "SY-2"))
     cell_spec, _printed = _capture_cell_spec(
         monkeypatch, repo, tmp_path, args, capsys, ledger=ledger
     )
     assert cell_spec.stacked_on == head
-    assert urls_asked == [older_pr]
+    assert urls_asked == [older_pr, newer_pr]
     assert state_of(older) == "READY_FOR_REVIEW"
     lines = _new_parent_preflights(tmp_path / "out", "SY-2", "SY-9000", before)
     assert all(line.step != "unstacked" for line in lines)
@@ -2378,7 +2396,7 @@ def test_a_child_of_a_rebuttal_unjudged_parent_stacks_only_on_its_latest_runs_pu
         spec_sha="older",
         state="READY_FOR_REVIEW",
         branch="saffron/SY-9000",
-        pr_url="https://example.invalid/pull/reconciled",
+        pr_url="https://example.invalid/o/r/pull/201",
     )
     stale = _seed_task(
         ledger,
@@ -3446,7 +3464,7 @@ def test_a_child_of_a_review_incomplete_parent_stacks_only_on_its_latest_runs_pu
         spec_id="SY-9100",
         state="READY_FOR_REVIEW",
         branch="saffron/SY-9100",
-        pr_url="https://example.invalid/pull/rev-selfmerged",
+        pr_url="https://example.invalid/o/r/pull/202",
     )
     ledger.record_push(parent, head)
     ledger.set_task_state(parent, "REVIEW_INCOMPLETE")
@@ -4632,8 +4650,18 @@ def _dump_tasks(ledger):
 
 
 def _fake_gh_says_merged(argv):
+    """A `gh` double where every pull request merged into `main`, the
+    base `gh repo view` always answers. No `gh api compare` call is
+    needed, since a base equal to the default branch lands outright."""
+    if argv[:3] == ["gh", "repo", "view"]:
+        return subprocess.CompletedProcess(
+            argv, 0, '{"defaultBranchRef": {"name": "main"}}', ""
+        )
     return subprocess.CompletedProcess(
-        argv, 0, '{"state": "MERGED", "reviewDecision": null}', ""
+        argv,
+        0,
+        '{"state": "MERGED", "reviewDecision": null, "baseRefName": "main"}',
+        "",
     )
 
 
@@ -4681,6 +4709,65 @@ def test_reconcile_writes_what_gh_says_or_withholds_when_it_cannot_answer(
 
     assert expect_substring in capsys.readouterr().out
     assert _task_state(home, task_id) == expect_state
+
+
+def test_reconcile_names_the_base_a_pull_request_merged_into_off_the_default_branch(
+    tmp_path, monkeypatch, capsys
+):
+    """`saffron reconcile` prints one line for a task whose pull request
+    merged off the default branch, naming the task and the base it merged
+    into. The row stays as it was, gets no `→ MERGED` line, and a scan
+    whose only news is this task does not print `nothing moved` (b-72892c)."""
+    repo = _repo_with_spec(tmp_path, spec_text=_A_SPEC, dirname="repo-left")
+    home = tmp_path / "home"
+    home.mkdir()
+    ledger = _routed_ledger(home / "ledger.db")
+    repo_id = _seed_repo(tmp_path, ledger, package.real_remote(repo))
+    url = "https://github.com/o/r/pull/44"
+    task_id = _seed_task(
+        ledger, repo_id, spec_id="SY-44", state="READY_FOR_REVIEW", pr_url=url
+    )
+    landed_url = "https://github.com/o/r/pull/45"
+    landed_id = _seed_task(
+        ledger, repo_id, spec_id="SY-45", state="READY_FOR_REVIEW", pr_url=landed_url
+    )
+    ledger.close()
+
+    def fake_gh(argv):
+        if argv[:3] == ["gh", "repo", "view"]:
+            return subprocess.CompletedProcess(
+                argv, 0, json.dumps({"defaultBranchRef": {"name": "main"}}), ""
+            )
+        if argv[:2] == ["gh", "api"]:
+            return subprocess.CompletedProcess(argv, 0, "ahead", "")
+        assert argv[:3] == ["gh", "pr", "view"]
+        base = "main" if argv[3] == landed_url else "saffron/SY-0445"
+        body = {
+            "state": "MERGED",
+            "reviewDecision": None,
+            "baseRefName": base,
+            "mergeCommit": {"oid": "e" * 40},
+        }
+        return subprocess.CompletedProcess(argv, 0, json.dumps(body), "")
+
+    monkeypatch.setattr("saffron.cli.run_gh", fake_gh)
+
+    # Beside a landed layer that moves to `MERGED`.
+    assert cli.main(["--home", str(home), "reconcile", "--repo", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert f"reconcile: task {landed_id} → MERGED" in out
+    left_lines = [line for line in out.splitlines() if f"task {task_id}'s " in line]
+    assert len(left_lines) == 1 and "saffron/SY-0445" in left_lines[0]
+    assert "→ MERGED" not in left_lines[0]
+    assert _task_state(home, task_id) == "READY_FOR_REVIEW"
+
+    # Again with the left task as the scan's only news.
+    assert cli.main(["--home", str(home), "reconcile", "--repo", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert f"task {task_id}'s " in out and "saffron/SY-0445" in out
+    assert "→ MERGED" not in out
+    assert "nothing moved" not in out
+    assert _task_state(home, task_id) == "READY_FOR_REVIEW"
 
 
 def test_a_command_files_each_fact_it_writes_in_the_tasks_own_mirror(
@@ -4738,11 +4825,17 @@ def _fake_gh_names_a_pull_request(
     fake. Its answer can differ in case from the origin's slug, so a version
     that builds the URL itself rather than asking fails against it.
     `head_branch` is required: every caller must say which branch the pull
-    request heads, since `_adopt` now refuses on a mismatch."""
+    request heads, since `_adopt` now refuses on a mismatch.
+
+    A call about a carried url, asked before that refusal, answers plain
+    `OPEN` (b-72892c): `argv[3]` is then a url, never `number`."""
 
     def fake(argv):
         assert argv[:3] == ["gh", "pr", "view"]
-        assert argv[3] == number
+        if argv[3] != number and argv[3].startswith("https://"):
+            return subprocess.CompletedProcess(
+                argv, 0, '{"state": "OPEN", "reviewDecision": null}', ""
+            )
         assert argv[argv.index("--repo") + 1] == slug
         assert argv[-2:] == ["--json", "url,headRefOid,headRefName"]
         payload = {"url": url, "headRefOid": head_sha, "headRefName": head_branch}
@@ -5197,10 +5290,19 @@ def test_a_merged_adopted_pull_request_admits_the_child_of_a_not_implemented_par
     assert "NOT_IMPLEMENTED" in mid_refusals[0].reason
 
     def fake_gh_merged(argv):
+        if argv[:3] == ["gh", "repo", "view"]:
+            return subprocess.CompletedProcess(
+                argv, 0, json.dumps({"defaultBranchRef": {"name": "main"}}), ""
+            )
         assert argv[:3] == ["gh", "pr", "view"]
         assert argv[3] == adopted_url
         return subprocess.CompletedProcess(
-            argv, 0, json.dumps({"state": "MERGED", "reviewDecision": None}), ""
+            argv,
+            0,
+            json.dumps(
+                {"state": "MERGED", "reviewDecision": None, "baseRefName": "main"}
+            ),
+            "",
         )
 
     monkeypatch.setattr(cli, "run_gh", fake_gh_merged)
@@ -6273,6 +6375,282 @@ def test_adopt_refuses_a_pull_request_gh_cannot_describe_or_whose_head_is_anothe
     assert _task_row(ledger, url_task)["pr_url"] == carried_url
 
     assert regate_calls == []
+    ledger.close()
+
+
+def _adopt_landing_gh(
+    adopted_url,
+    *,
+    head_branch,
+    number,
+    carried_body,
+    carried_url,
+    repo_view=None,
+    compare=None,
+    head_sha="c" * 40,
+):
+    """A `gh` double for an adopt call whose carried url needs the
+    landing check: `number`'s own lookup, the carried url's `gh pr view`,
+    `gh repo view`, and `gh api compare`. `repo_view`/`compare` of `None`
+    fails that call outright (b-72892c)."""
+
+    def gh(argv):
+        if argv[:3] == ["gh", "repo", "view"]:
+            if repo_view is None:
+                return subprocess.CompletedProcess(argv, 1, "", "not found")
+            return subprocess.CompletedProcess(argv, 0, repo_view, "")
+        if argv[:2] == ["gh", "api"]:
+            if compare is None:
+                return subprocess.CompletedProcess(argv, 1, "", "no such commit")
+            return subprocess.CompletedProcess(argv, 0, compare, "")
+        assert argv[:3] == ["gh", "pr", "view"]
+        if argv[3] == number:
+            payload = {
+                "url": adopted_url,
+                "headRefOid": head_sha,
+                "headRefName": head_branch,
+            }
+            return subprocess.CompletedProcess(argv, 0, json.dumps(payload), "")
+        if argv[3] != carried_url:
+            return subprocess.CompletedProcess(argv, 1, "", "no such pr")
+        asked = argv[argv.index("--json") + 1].split(",")
+        shown = {k: v for k, v in carried_body.items() if k in asked}
+        return subprocess.CompletedProcess(argv, 0, json.dumps(shown), "")
+
+    return gh
+
+
+_LEFT_REPO_VIEW = json.dumps({"defaultBranchRef": {"name": "main"}})
+
+# Every adoptable state the "moves" half below drives, crossed with both
+# compare answers that confirm a merge left off the default branch.
+_LEFT_MOVES = [
+    (state, status)
+    for state in sorted(cli._ADOPTABLE_STATES)
+    for status in ("ahead", "diverged")
+]
+
+# Every other answer about a carried pull request, which keeps today's
+# refusal: `(carried_body, repo_view, compare)`, `None` failing that call.
+_LEFT_REFUSALS = [
+    ({"state": "OPEN"}, None, None),
+    (
+        {
+            "state": "CLOSED",
+            "baseRefName": "saffron/SA-0445",
+            "mergeCommit": {"oid": "e" * 40},
+        },
+        _LEFT_REPO_VIEW,
+        "ahead",
+    ),
+    ({"state": "MERGED", "baseRefName": "main"}, _LEFT_REPO_VIEW, None),
+    (
+        {
+            "state": "MERGED",
+            "baseRefName": "saffron/SA-0445",
+            "mergeCommit": {"oid": "e" * 40},
+        },
+        _LEFT_REPO_VIEW,
+        "behind",
+    ),
+    (
+        {
+            "state": "MERGED",
+            "baseRefName": "saffron/SA-0445",
+            "mergeCommit": {"oid": "e" * 40},
+        },
+        _LEFT_REPO_VIEW,
+        "identical",
+    ),
+    (None, None, None),
+    (
+        {
+            "state": "MERGED",
+            "baseRefName": "saffron/SA-0445",
+            "mergeCommit": {"oid": "e" * 40},
+        },
+        _LEFT_REPO_VIEW,
+        None,
+    ),
+    (
+        {
+            "state": "MERGED",
+            "baseRefName": "saffron/SA-0445",
+            "mergeCommit": {"oid": "e" * 40},
+        },
+        None,
+        "ahead",
+    ),
+]
+_LEFT_REFUSAL_IDS = [
+    "open",
+    "closed",
+    "merged-into-default",
+    "landed-stack-layer",
+    "identical",
+    "gh-cannot-describe",
+    "failed-compare",
+    "unnamed-default-branch",
+]
+
+
+def _refusal_gh(adopted_url, spec_id, carried_body, repo_view, compare):
+    def gh(argv):
+        if argv[:3] == ["gh", "repo", "view"]:
+            if repo_view is None:
+                return subprocess.CompletedProcess(argv, 1, "", "not found")
+            return subprocess.CompletedProcess(argv, 0, repo_view, "")
+        if argv[:2] == ["gh", "api"]:
+            if compare is None:
+                return subprocess.CompletedProcess(argv, 1, "", "no such commit")
+            return subprocess.CompletedProcess(argv, 0, compare, "")
+        assert argv[:3] == ["gh", "pr", "view"]
+        if argv[3] == "911":
+            payload = {
+                "url": adopted_url,
+                "headRefOid": "c" * 40,
+                "headRefName": f"saffron/{spec_id}",
+            }
+            return subprocess.CompletedProcess(argv, 0, json.dumps(payload), "")
+        if carried_body is None:
+            return subprocess.CompletedProcess(argv, 1, "", "no such pr")
+        asked = argv[argv.index("--json") + 1].split(",")
+        shown = {k: v for k, v in carried_body.items() if k in asked}
+        return subprocess.CompletedProcess(argv, 0, json.dumps(shown), "")
+
+    return gh
+
+
+def test_adopt_moves_a_task_off_a_pull_request_merged_off_the_default_branch(
+    tmp_path, monkeypatch, capsys
+):
+    """`saffron adopt` moves a task off a carried pull request GitHub
+    reports `MERGED` into a branch whose merge commit the default branch
+    lacks. It prints a line naming the carried url and its base, then
+    goes on exactly as it does for any other carried url: no re-gate for
+    `READY_FOR_REVIEW`, one re-gate for every other adoptable state. Every
+    other answer about the carried url keeps today's refusal: exit 1,
+    both urls, no write, no re-gate (b-72892c)."""
+    repo = _checkout_with_origin(tmp_path, "https://github.com/owner/repo.git")
+    home = tmp_path / "home"
+    home.mkdir()
+    ledger = _routed_ledger(home / "ledger.db")
+    repo_id = _seed_repo(tmp_path, ledger, "https://github.com/owner/repo.git")
+
+    for i, (state, compare_status) in enumerate(_LEFT_MOVES):
+        spec_id = f"SY-LEFT-{i}"
+        branch = f"saffron/{spec_id}"
+        carried_url = f"https://github.com/owner/repo/pull/{800 + i}"
+        task_id = _seed_task(
+            ledger,
+            repo_id,
+            spec_id=spec_id,
+            state=state,
+            pr_url=carried_url,
+            branch=branch,
+        )
+        if state == "READY_FOR_REVIEW":
+            ledger.record_push(task_id, "d" * 40)
+
+        adopted_url = f"https://github.com/owner/repo/pull/{900 + i}"
+        head_sha = "9" * 40
+        gh = _adopt_landing_gh(
+            adopted_url,
+            head_branch=branch,
+            number=str(900 + i),
+            carried_body={
+                "state": "MERGED",
+                "baseRefName": "saffron/SA-0445",
+                "mergeCommit": {"oid": "e" * 40},
+            },
+            carried_url=carried_url,
+            repo_view=_LEFT_REPO_VIEW,
+            compare=compare_status,
+            head_sha=head_sha,
+        )
+        monkeypatch.setattr(cli, "run_gh", gh)
+        outcomes = {} if state == "READY_FOR_REVIEW" else {task_id: (head_sha, 0)}
+        monkeypatch.setattr(cli.regate, "run_regate", _FakeRegate(outcomes))
+
+        exit_code = cli.main(
+            ["--home", str(home), "adopt", spec_id, str(900 + i), "--repo", str(repo)]
+        )
+
+        out = capsys.readouterr().out
+        case = f"{state}-{compare_status}"
+        assert carried_url in out, case
+        assert "saffron/SA-0445" in out, case
+        assert exit_code == 0, case
+        check = Ledger(home / "ledger.db")
+        row = _task_row(check, task_id)
+        check.close()
+        assert row["pr_url"] == adopted_url, case
+        assert row["state"] == "READY_FOR_REVIEW", case
+
+    # Re-adopting the url a task already carries asks `gh` nothing but
+    # the named pull request: the carried url equals the adopted one.
+    retry_spec = "SY-LEFT-RETRY"
+    retry_url = "https://github.com/owner/repo/pull/950"
+    retry_task = _seed_task(
+        ledger, repo_id, spec_id=retry_spec, state="READY_FOR_REVIEW", pr_url=retry_url
+    )
+    ledger.record_push(retry_task, "d" * 40)
+
+    def retry_gh(argv):
+        assert argv[:3] == ["gh", "pr", "view"]
+        assert argv[3] == "950"
+        payload = {
+            "url": retry_url,
+            "headRefOid": "d" * 40,
+            "headRefName": f"saffron/{retry_spec}",
+        }
+        return subprocess.CompletedProcess(argv, 0, json.dumps(payload), "")
+
+    monkeypatch.setattr(cli, "run_gh", retry_gh)
+    assert (
+        cli.main(["--home", str(home), "adopt", retry_spec, "950", "--repo", str(repo)])
+        == 0
+    )
+
+    for j, (carried_body, repo_view, compare) in enumerate(_LEFT_REFUSALS):
+        case = _LEFT_REFUSAL_IDS[j]
+        spec_id = f"SY-KEEP-{j}"
+        carried_url = f"https://github.com/owner/repo/pull/{1000 + j}"
+        task_id = _seed_task(
+            ledger,
+            repo_id,
+            spec_id=spec_id,
+            state="NOT_IMPLEMENTED",
+            pr_url=carried_url,
+        )
+        adopted_url = "https://github.com/owner/repo/pull/911"
+        monkeypatch.setattr(
+            cli,
+            "run_gh",
+            _refusal_gh(adopted_url, spec_id, carried_body, repo_view, compare),
+        )
+        regate_calls = []
+        monkeypatch.setattr(
+            cli.regate,
+            "run_regate",
+            lambda *a, _calls=regate_calls, **k: _calls.append(a) or 0,
+        )
+
+        exit_code = cli.main(
+            ["--home", str(home), "adopt", spec_id, "911", "--repo", str(repo)]
+        )
+
+        out = capsys.readouterr().out
+        assert exit_code == 1, case
+        assert carried_url in out, case
+        assert adopted_url in out, case
+        check = Ledger(home / "ledger.db")
+        row = _task_row(check, task_id)
+        check.close()
+        assert row["pr_url"] == carried_url, case
+        assert row["state"] == "NOT_IMPLEMENTED", case
+        assert regate_calls == [], case
+
     ledger.close()
 
 
@@ -9988,6 +10366,12 @@ def test_a_stack_batchs_end_review_reads_each_layer_at_its_fetched_branch_head(
     monkeypatch.setattr(
         cli.package_phase, "fetch_default_branch", fake_fetch_default_branch
     )
+
+    def fake_run_gh(argv):
+        assert argv[:3] == ["gh", "pr", "view"]
+        return subprocess.CompletedProcess(argv, 0, "main\n", "")
+
+    monkeypatch.setattr(cli.package_phase, "run_gh", fake_run_gh)
 
     captured_resolves: list = []
     resolved: list = []
@@ -18040,6 +18424,11 @@ def _end_review_mutants_home(tmp_path, monkeypatch):
     monkeypatch.setattr(
         cli.package_phase, "fetch_default_branch", lambda m, u: ("main", base_sha)
     )
+    monkeypatch.setattr(
+        cli.package_phase,
+        "run_gh",
+        lambda argv: subprocess.CompletedProcess(argv, 0, "main\n", ""),
+    )
 
     @contextmanager
     def fake_layer_cell(fields, **kwargs):
@@ -18118,3 +18507,87 @@ def test_both_end_review_paths_hand_their_lenses_the_mutants_each_layers_row_pin
     assert main([*argv, "--repo", str(finish.repo)]) == 0
     assert "finish: DRAINED" in capsys.readouterr().out
     assert [(s, a[0].mutant) for s, a in finish.calls] == [("SY-1", pinned_mutant)]
+
+
+def test_both_end_review_paths_print_the_pull_request_base_escalation_and_review_no_layer(
+    tmp_path, monkeypatch, capsys
+):
+    """Both commands that run a stack's end review refuse such a stack
+    before any lens: the in-batch end review `_stack_end_review` builds,
+    and `saffron finish`. Each prints one line, `end review:
+    PullRequestBaseRefused: ` followed by the escalation line for `SY-1`,
+    whose pull request targets a branch no layer carries. No layer
+    reaches `review_layer`. The resolver's default `gh` is
+    `package_phase.run_gh`, looked up when it reads a pull request base,
+    so a test that replaces it there reaches that read."""
+    expected = (
+        "end review: PullRequestBaseRefused: escalate: SY-1's pull request "
+        "targets ELSEWHERE, not main"
+    )
+
+    # --- with `gh` answering `main`, the in-batch end review reaches SY-1 ---
+    matching = _end_review_mutants_home(tmp_path / "matching", monkeypatch)
+    ledger = Ledger(matching.home / "ledger.db")
+    run = cli._stack_end_review(
+        pinned=task.PinnedBase(
+            mirror=matching.mirror, url=matching.url, base_sha=matching.base_sha
+        ),
+        repo=matching.repo,
+        ledger=ledger,
+        out_dir=matching.home / "out",
+    )
+    run(str(matching.batch_id), 6.0, {"SY-1": matching.spec})
+    ledger.close()
+    assert "PullRequestBaseRefused" not in capsys.readouterr().out
+    assert [spec_id for spec_id, _ in matching.calls] == ["SY-1"]
+
+    batch = _end_review_mutants_home(tmp_path / "batch", monkeypatch)
+    monkeypatch.setattr(
+        cli.package_phase,
+        "run_gh",
+        lambda argv: subprocess.CompletedProcess(argv, 0, "ELSEWHERE\n", ""),
+    )
+    ledger = Ledger(batch.home / "ledger.db")
+    run = cli._stack_end_review(
+        pinned=task.PinnedBase(
+            mirror=batch.mirror, url=batch.url, base_sha=batch.base_sha
+        ),
+        repo=batch.repo,
+        ledger=ledger,
+        out_dir=batch.home / "out",
+    )
+    run(str(batch.batch_id), 6.0, {"SY-1": batch.spec})
+    ledger.close()
+    assert expected in capsys.readouterr().out
+    assert batch.calls == []
+
+    finish = _end_review_mutants_home(tmp_path / "finish", monkeypatch)
+    monkeypatch.setattr(
+        cli.package_phase,
+        "run_gh",
+        lambda argv: subprocess.CompletedProcess(argv, 0, "ELSEWHERE\n", ""),
+    )
+    out_dir = finish.home / "batches" / "v0"
+    deferred_dir = out_dir / "finish" / str(finish.batch_id)
+    deferred_dir.mkdir(parents=True)
+    payload = {
+        "batch_id": finish.batch_id,
+        "reserve_usd": 6.0,
+        "writer_usd": 3.0,
+        "base_sha": finish.base_sha,
+        "url": finish.url,
+        "mirror": str(finish.mirror),
+        "repo": str(finish.repo.resolve()),
+        "specs": {"SY-1": finish.spec.model_dump(mode="json", exclude_unset=True)},
+    }
+    (deferred_dir / cli.DEFERRED_NAME).write_text(json.dumps(payload))
+    _finish_readiness_passes(monkeypatch)
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "t")
+    monkeypatch.setattr(cli, "_stack_follow_ups", lambda **kw: lambda b, s: [])
+    monkeypatch.setattr(cli, "_stack_finish", lambda **kw: lambda b, unrun: None)
+    monkeypatch.setattr(cli, "write_stack_view", lambda *a, **k: None)
+
+    argv = ["--home", str(finish.home), "finish", str(finish.batch_id)]
+    assert main([*argv, "--repo", str(finish.repo)]) == 0
+    assert expected in capsys.readouterr().out
+    assert finish.calls == []

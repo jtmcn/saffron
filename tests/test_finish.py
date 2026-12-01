@@ -2002,6 +2002,80 @@ def test_a_green_finish_pushes_its_own_branch_and_opens_its_draft_pull_request(
     assert len(_git(s.mirror, "worktree", "list").splitlines()) == 1
 
 
+def test_publish_finish_reads_each_pull_request_base_through_the_end_reviews_own_read(
+    tmp_path, monkeypatch
+):
+    """`publish_finish` reads each layer's pull request base through
+    `end_review.pull_request_base`, the read `branch_heads`'s own
+    resolver makes, and builds no `gh pr view` call of its own. A wrong
+    answer for the middle layer of three ends in its escalation line,
+    after reading only the first two layers."""
+    from saffron import end_review
+    from saffron.finish import ESCALATE, publish_finish
+    from saffron.gates.baseline import NewFailure
+
+    _isolate_git(tmp_path, monkeypatch)
+
+    s = _stack(tmp_path / "stack", 3)
+    top = s.layers[-1]
+    sha = _finishing_commit(s.mirror, top["head"])
+    bases = _bases(s.layers)
+    bases[s.layers[1]["pr_url"]] = "not-the-right-branch"
+    gh = _FakeGh(bases)
+
+    calls: list[tuple[object, str]] = []
+    real_pull_request_base = end_review.pull_request_base
+
+    def spy(gh_arg, pr_url):
+        calls.append((gh_arg, pr_url))
+        return real_pull_request_base(gh_arg, pr_url)
+
+    monkeypatch.setattr(end_review, "pull_request_base", spy)
+
+    def verify(sha_arg: str, base_arg: str) -> tuple[NewFailure, ...]:
+        return ()
+
+    lines = publish_finish(
+        s.ledger,
+        s.batch_id,
+        sha,
+        mirror=s.mirror,
+        url=s.url,
+        slug=s.slug,
+        verify=verify,
+        gh=gh,
+        workdir=tmp_path / "push",
+    )
+    assert lines == [
+        f"{ESCALATE}TE-2's pull request targets not-the-right-branch, not saffron/TE-1"
+    ]
+    assert calls == [(gh, s.layers[0]["pr_url"]), (gh, s.layers[1]["pr_url"])]
+
+    # --- a pushed stack: every layer is read bottom to top, and the one
+    # other `gh` call is the finishing layer's `gh pr create` ---
+    pushed = _stack(tmp_path / "pushed", 3)
+    pushed_sha = _finishing_commit(pushed.mirror, pushed.layers[-1]["head"])
+    pushed_gh = _FakeGh(_bases(pushed.layers))
+    calls.clear()
+    pushed_lines = publish_finish(
+        pushed.ledger,
+        pushed.batch_id,
+        pushed_sha,
+        mirror=pushed.mirror,
+        url=pushed.url,
+        slug=pushed.slug,
+        verify=verify,
+        gh=pushed_gh,
+        workdir=tmp_path / "push-pushed",
+    )
+    assert len(pushed_lines) == 1
+    assert pushed_lines[0].startswith("pushed ")
+    assert calls == [(pushed_gh, layer["pr_url"]) for layer in pushed.layers]
+    others = [c for c in pushed_gh.calls if "baseRefName" not in c]
+    assert len(others) == 1
+    assert others[0][:3] == ["gh", "pr", "create"]
+
+
 def test_a_finishing_layers_fact_reaches_the_origin_at_exit(tmp_path, monkeypatch):
     """The `stack_finish` fact `publish_finish` writes reaches the
     origin once `push_unpushed` runs, the way a command's own exit runs

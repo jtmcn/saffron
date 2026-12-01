@@ -56,7 +56,12 @@ from saffron.intake import RETIRED_DIRNAME, Spec, SpecError, load_spec
 from saffron.ledger import Ledger
 from saffron.phases import implement, review
 from saffron.phases import package as package_phase
-from saffron.reconcile import ReconcileResult, Regated, reconcile
+from saffron.reconcile import (
+    ReconcileResult,
+    Regated,
+    merged_off_default_branch,
+    reconcile,
+)
 from saffron.record.fold import UnreadableTask, fold
 from saffron.record.migrate import migrate_and_push
 from saffron.record.refs import RefsRecord
@@ -239,7 +244,8 @@ def main(argv: list[str] | None = None) -> int:
         "adopt",
         help="name a by-hand pull request as one spec's newest task's own, "
         "re-gating EXHAUSTED/NOT_IMPLEMENTED/MERGE_FAILED/ORPHANED/"
-        "REBUTTAL_UNJUDGED/REVIEW_INCOMPLETE toward READY_FOR_REVIEW (b-619b7d, b-4377fa)",
+        "REBUTTAL_UNJUDGED/REVIEW_INCOMPLETE toward READY_FOR_REVIEW, moving off "
+        "a carried pull request merged off the default branch (b-619b7d, b-4377fa, b-72892c)",
     )
     adopt_parser.add_argument(
         "spec_id", help="the spec id whose newest task adopts the pull request"
@@ -3268,11 +3274,11 @@ def _adopt(args: argparse.Namespace, ledger: Ledger, out_dir: Path) -> int:
 
     Refuses before any `gh` call for a missing task or an unadoptable
     state. Otherwise it asks `gh` for the url, the head commit and the
-    head branch together. It then refuses with exit 1 and no write on a
-    missing field, a mismatched head branch, or a different carried url.
-
-    Adopting the same pull request again retries. A raise from the
-    re-gate reaches the caller, which exits 2 after the write lands."""
+    head branch together. It refuses on a missing field or a mismatched
+    head branch. A different carried url refuses too, unless it merged
+    off the default branch, which it then names (b-72892c). A refusal
+    exits 1 with no write. Re-adopting the same pull request retries,
+    and a re-gate's raise exits 2 after the write lands."""
     repo = args.repo.resolve()
     url = package_phase.real_remote(repo)
     repo_id = ledger.resolve_repo_id(url)
@@ -3312,11 +3318,17 @@ def _adopt(args: argparse.Namespace, ledger: Ledger, out_dir: Path) -> int:
         )
         return 1
     if carried_url and carried_url != adopted_url:
+        left_base = merged_off_default_branch(carried_url, run_gh)
+        if left_base is None:
+            print(
+                f"adopt: {args.spec_id}'s newest task already carries {carried_url}, "
+                f"not {adopted_url}"
+            )
+            return 1
         print(
-            f"adopt: {args.spec_id}'s newest task already carries {carried_url}, "
-            f"not {adopted_url}"
+            f"adopt: {args.spec_id}'s newest task carried {carried_url}, "
+            f"merged off the default branch into {left_base}"
         )
-        return 1
 
     if state == "READY_FOR_REVIEW":
         # A resolved `pushed_sha` is PACKAGE's own commit, and it stays.
@@ -3550,6 +3562,11 @@ def _print_reconcile_summary(result: ReconcileResult) -> None:
             print(f"reconcile: task {task_id} → {label}")
     for task_id in result.unasked:
         print(f"reconcile: task {task_id} could not be asked about")
+    for left in result.left:
+        print(
+            f"reconcile: task {left.task_id}'s pull request merged off the "
+            f"default branch, into {left.base}"
+        )
     # Each `Regated` is matched to a head-moved line by task and head
     # together, never by either alone (backlog item 97).
     by_task_head = {(r.task_id, r.head): r for r in result.regated}
@@ -3588,6 +3605,7 @@ def _print_reconcile_summary(result: ReconcileResult) -> None:
             result.approved,
             result.orphaned,
             result.unasked,
+            result.left,
             result.head_moved,
             result.regated,
         )

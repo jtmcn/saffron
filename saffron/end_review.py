@@ -96,11 +96,20 @@ def _known_block(rows: Sequence) -> str:
 
 
 _LAYER_ROW = """
-    SELECT sl.predecessor_key, sl.predecessor_head,
+    SELECT sl.batch_key, sl.predecessor_key, sl.predecessor_head,
            t.task_id, t.spec_id, t.branch, t.pr_url, t.pushed_sha, t.run_id
       FROM stack_layers sl
       JOIN tasks t ON t.record_key = sl.task_key
      WHERE sl.task_key = ?
+"""
+
+# Another layer's branch, through `stack_layers` alone. A stack base and a
+# stray task of the same batch carry no such row, so neither is "the stack".
+_BATCH_LAYER_BRANCH = """
+    SELECT 1
+      FROM stack_layers sl
+      JOIN tasks t ON t.record_key = sl.task_key
+     WHERE sl.batch_key = ? AND t.branch = ?
 """
 
 # One batch's layers, highest position first. `review_stack`'s own walk.
@@ -152,6 +161,39 @@ def layer_fields(ledger: Ledger, task_key: str) -> LayerFields:
 _PREDECESSOR_BRANCH = "SELECT branch FROM tasks WHERE record_key = ?"
 
 
+class PullRequestBaseRefused(ValueError):
+    """A layer's pull request targets a branch outside its stack: neither
+    the ledger's own predecessor nor another layer of the same batch
+    (ADR 7, `b-3e49f0`)."""
+
+
+def pull_request_base(gh: package_phase.GhRunner, pr_url: str) -> str | None:
+    """`gh pr view <pr_url> --json baseRefName --jq .baseRefName`'s own
+    stripped stdout. It is `publish_finish`'s own call, so a stub
+    answering that argv answers both.
+
+    `None` for a non-zero exit. Also `None` for an `OSError` `gh` itself
+    raises: the default `gh`, `package_phase.run_gh`, catches none
+    itself, so a missing binary in production reaches here, not a
+    guarded runner upstream."""
+    try:
+        done = gh(
+            [
+                "gh",
+                "pr",
+                "view",
+                pr_url,
+                "--json",
+                "baseRefName",
+                "--jq",
+                ".baseRefName",
+            ]
+        )
+    except OSError:
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
 def _is_ancestor(mirror: Path, ancestor: str, descendant: str) -> bool:
     """Whether `ancestor` is reachable from `descendant`, read by exit
     code rather than through `_git`, which raises on any non-zero exit.
@@ -200,16 +242,16 @@ def _layer_candidates(
     fetch: Callable[[str], str],
     fetch_default: Callable[[], str],
 ) -> tuple[list[str], str | None]:
-    """The ordered candidate bases for one layer, and any predecessor
-    branch found gone while building them.
+    """The ledger's own ordered candidate bases, and any predecessor branch
+    found gone while building them. Reached for an unreadable, empty or
+    ledger-matching base, or a predecessor with no task row.
 
-    With a predecessor: its current head, then its recorded head. A
-    gone predecessor branch offers this layer's own pushed head's
-    parent first, then the predecessor's recorded head. With none: the
-    merge base of the current head and the default branch, when the
-    pushed head's parent is its ancestor and the pushed head is not.
-    Otherwise the candidate is the pushed head's parent.
-    """
+    With a predecessor: its current head, then its recorded head. A gone
+    predecessor branch offers the pushed head's parent commit first, then
+    the predecessor's recorded head. With none: the merge base of the
+    current head and the default branch, when the pushed head's parent is
+    its ancestor and the pushed head is not. Otherwise the candidate is
+    the pushed head's parent."""
     own_parent = f"{pushed_sha}^"
     if row["predecessor_key"] is None:
         default_head = fetch_default()
@@ -236,27 +278,60 @@ def _layer_candidates(
     return [own_parent, row["predecessor_head"]], None
 
 
-def branch_heads(mirror: Path, url: str) -> Callable[[Ledger, str], LayerFields]:
+def pull_request_base_message(spec_id: str, got: str, wanted: str) -> str:
+    """The bare sentence both `publish_finish` and this resolver print for
+    a pull request base mismatch, worded once here since `end_review.py`
+    cannot import `finish.py`. This resolver prepends an `escalate: `
+    literal, and `publish_finish` its `ESCALATE` constant."""
+    return f"{spec_id}'s pull request targets {got}, not {wanted}"
+
+
+def branch_heads(
+    mirror: Path, url: str, *, gh: package_phase.GhRunner | None = None
+) -> Callable[[Ledger, str], LayerFields]:
     """A resolver with `layer_fields`'s own signature, reading a layer at
     its current branch head, not the head PACKAGE pushed (`DESIGN.md` §5.7).
 
-    Fetches each branch, and the default branch, caching each success
-    once per resolver. A raise is never cached. `_layer_candidates`
-    picks the candidate bases. The chosen one becomes `base` and
-    `diff_base`, and the fetched head becomes `head`.
-    """
+    Fetches each branch and the default branch, caching each success once
+    per resolver. A raise is never cached. Each layer's pull request base
+    is read once through `gh`, caching every answer. An unreadable, empty
+    or ledger-matching answer, or a predecessor with no row, leaves
+    `_layer_candidates` to pick. One naming another batch layer makes that
+    branch's head the sole candidate. Any other readable answer raises
+    `PullRequestBaseRefused`."""
     heads: dict[str, str] = {}
     default: list[tuple[str, str]] = []
+    pr_bases: dict[str, str | None] = {}
 
     def fetch(branch: str) -> str:
         if branch not in heads:
             heads[branch] = package_phase.fetch_parent_branch(mirror, url, branch)
         return heads[branch]
 
-    def fetch_default() -> str:
+    def ensure_default() -> tuple[str, str]:
         if not default:
             default.append(package_phase.fetch_default_branch(mirror, url))
-        return default[0][1]
+        return default[0]
+
+    def fetch_default() -> str:
+        return ensure_default()[1]
+
+    def read_pr_base(pr_url: str) -> str | None:
+        if pr_url not in pr_bases:
+            # Looked up here, not at `branch_heads`'s own call, so a
+            # test's later replacement of `run_gh` still reaches this.
+            runner = gh if gh is not None else package_phase.run_gh
+            pr_bases[pr_url] = pull_request_base(runner, pr_url)
+        return pr_bases[pr_url]
+
+    def wanted_branch(ledger: Ledger, row) -> str | None:
+        if row["predecessor_key"] is None:
+            name, _head = ensure_default()
+            return name
+        pred_row = ledger._db.execute(
+            _PREDECESSOR_BRANCH, (row["predecessor_key"],)
+        ).fetchone()
+        return pred_row["branch"] if pred_row is not None else None
 
     def resolve(ledger: Ledger, task_key: str) -> LayerFields:
         row = ledger._db.execute(_LAYER_ROW, (task_key,)).fetchone()
@@ -272,15 +347,34 @@ def branch_heads(mirror: Path, url: str) -> Callable[[Ledger, str], LayerFields]
             # ParentGone's own text would call this layer's branch a parent.
             raise ValueError(f"layer branch {branch!r} could not be fetched") from gone
 
-        candidates, gone_predecessor_branch = _layer_candidates(
-            ledger,
-            mirror,
-            row,
-            pushed_sha,
-            current_head,
-            fetch=fetch,
-            fetch_default=fetch_default,
-        )
+        wanted = wanted_branch(ledger, row)
+        candidates: list[str]
+        gone_predecessor_branch: str | None
+        override: str | None = None
+        if wanted is not None:
+            pr_base = read_pr_base(row["pr_url"])
+            if pr_base and pr_base != wanted:
+                in_batch = ledger._db.execute(
+                    _BATCH_LAYER_BRANCH, (row["batch_key"], pr_base)
+                ).fetchone()
+                if in_batch is None:
+                    raise PullRequestBaseRefused(
+                        "escalate: "
+                        + pull_request_base_message(row["spec_id"], pr_base, wanted)
+                    )
+                override = pr_base
+        if override is not None:
+            candidates, gone_predecessor_branch = [fetch(override)], None
+        else:
+            candidates, gone_predecessor_branch = _layer_candidates(
+                ledger,
+                mirror,
+                row,
+                pushed_sha,
+                current_head,
+                fetch=fetch,
+                fetch_default=fetch_default,
+            )
         base = _first_contained(mirror, candidates, current_head)
         if base is None:
             message = (
@@ -705,14 +799,24 @@ def run_end_review(
     emit: Callable[[Event], None] = lambda event: print(describe(event)),
 ) -> StackReview:
     """One stack's whole end review: the join lens first, the layers on
-    what it left (ADR 6, principles 40 and 50).
+    what it left (ADR 6, principles 40 and 50). First, every layer is
+    read bottom to top through `resolve`. A layer whose pull request base
+    lies outside its stack raises `PullRequestBaseRefused` there.
 
     `review_stack` starts a layer only while what remains of
     `reserve_usd` still covers it. An errored join's cost counts the
     same as a clean one's, and a join of `None` leaves the reserve
-    whole. `resolve` is wrapped once here, so every layer either walk
-    resolves through it lands in the returned `StackReview.fields`.
-    """
+    whole. `resolve` is wrapped once here, so what either walk resolves
+    lands in the returned `StackReview.fields`."""
+    rows = ledger._db.execute(_BATCH_LAYERS, (batch_key,)).fetchall()
+    for row in rows[::-1]:
+        try:
+            resolve(ledger, row["task_key"])
+        except PullRequestBaseRefused:
+            raise
+        except Exception:
+            pass
+
     fields: dict[str, LayerFields] = {}
 
     def _recording_resolve(ledger_arg: Ledger, task_key: str) -> LayerFields:

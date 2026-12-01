@@ -26,6 +26,7 @@ import stat
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from saffron import end_review
 from saffron.cell.runtime import CellRuntimeError
 from saffron.events import _DETAIL_BOUND, _clean
 from saffron.follow_up import Pooled
@@ -492,16 +493,15 @@ def publish_finish(
     workdir: Path,
     heads: Mapping[str, str] = {},
 ) -> list[str]:
-    """Judge `sha` with the finishing suite, then push it and open its
-    draft pull request (ADR 7). Every check below runs before the one
-    push, each returning one line starting `ESCALATE` on its own
-    failure. A red suite names each failing gate once on that line,
-    then one more line per failure, in `verify`'s own order (`SA-0368`).
+    """Judge `sha` with the finishing suite, then push it and open its draft pull request
+    (ADR 7). Every check below runs before the one push, each returning one line
+    starting `ESCALATE` on its own failure. A red suite names each failing gate once on
+    that line, then one more line per failure, in `verify`'s own order (`SA-0368`).
 
-    A temporary ref names `sha` for `verify`'s own span, since a
-    gate-only cell's seed can only fetch a branch. Each layer's head and
-    each pull request's base are checked next, bottom to top, before
-    `sha` is pushed and handed to `gh pr create`."""
+    A temporary ref names `sha` for `verify`'s own span, since a gate-only cell's seed
+    can only fetch a branch. Each layer's head and each pull request's base are checked
+    next, bottom to top. The latter is read through `end_review.pull_request_base`,
+    before `sha` is pushed and handed to `gh pr create`."""
     layers = ledger.stack_layers(batch_id)
     top = layers[-1]
     top_head = heads.get(top["task_key"], top["pushed_sha"])
@@ -549,25 +549,13 @@ def publish_finish(
             wanted = row["branch"]
         else:
             wanted = default
-        view = gh(
-            [
-                "gh",
-                "pr",
-                "view",
-                layer["pr_url"],
-                "--json",
-                "baseRefName",
-                "--jq",
-                ".baseRefName",
-            ]
-        )
-        base = view.stdout.strip() if view.returncode == 0 else None
+        base = end_review.pull_request_base(gh, layer["pr_url"])
         if base != wanted:
             got = base if base is not None else "nothing readable"
-            return [
-                f"{ESCALATE}{layer['spec_id']}'s pull request targets {got}, "
-                f"not {wanted}"
-            ]
+            message = end_review.pull_request_base_message(
+                layer["spec_id"], got, wanted
+            )
+            return [f"{ESCALATE}{message}"]
 
     branch = f"saffron/batch-{batch_id}-finish"
     git_mirror.add_worktree(mirror, sha, workdir)

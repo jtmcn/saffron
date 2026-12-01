@@ -25,9 +25,16 @@ def _off_a_loop_branch(monkeypatch):
 
 
 def _merged_gh(argv):
+    if argv[:3] == ["gh", "repo", "view"]:
+        return subprocess.CompletedProcess(
+            argv, 0, json.dumps({"defaultBranchRef": {"name": "main"}}), ""
+        )
     assert argv[:3] == ["gh", "pr", "view"]
     return subprocess.CompletedProcess(
-        argv, 0, json.dumps({"state": "MERGED", "reviewDecision": None}), ""
+        argv,
+        0,
+        json.dumps({"state": "MERGED", "reviewDecision": None, "baseRefName": "main"}),
+        "",
     )
 
 
