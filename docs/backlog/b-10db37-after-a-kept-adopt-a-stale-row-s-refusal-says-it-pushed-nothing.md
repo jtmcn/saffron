@@ -1,11 +1,12 @@
 ---
 id: b-10db37
 title: "After a kept adopt, a stale row's refusal says its latest run pushed nothing, and no remedy names `saffron adopt`"
-status: open
+status: done
 tier: 3
 filed: 2026-11-29
+closed: 2026-12-01
 specs: [SA-0463]
-prs: []
+prs: [1383]
 commits: []
 cites: []
 related: [b-619b7d, b-4377fa, b-bad3b0]
@@ -43,3 +44,4 @@ too. A test pins each refusal's text after a kept adopt.
 ## Record
 
 - 2026-11-29: filed from the spec loop's run 88.
+- 2026-12-01: done by `SA-0463` in the spec loop's run 90, PR #1383. The multi-parent refusal still says the parent pushed nothing, filed as its own item.

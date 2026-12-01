@@ -1,11 +1,12 @@
 ---
 id: b-bad3b0
 title: "`reconcile` never asks about a kept `ORPHANED` row with a pull request, so it stays `ORPHANED` after the merge"
-status: open
+status: done
 tier: 2
 filed: 2026-11-27
+closed: 2026-12-01
 specs: [SA-0462]
-prs: []
+prs: [1381]
 commits: []
 cites: [§4.1]
 related: [b-619b7d, b-f7db70]
@@ -32,3 +33,4 @@ today.
 ## Record
 
 - 2026-11-27: filed from the spec loop's run 86.
+- 2026-12-01: done by `SA-0462` in the spec loop's run 90, PR #1381. `ORPHANED` joined `MERGE_ONLY_STATES`, so `reconcile` asks a kept row that carries a pull request.

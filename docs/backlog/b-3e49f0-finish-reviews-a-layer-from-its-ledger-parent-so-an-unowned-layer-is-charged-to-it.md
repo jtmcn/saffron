@@ -1,11 +1,12 @@
 ---
 id: b-3e49f0
 title: "`saffron finish`'s end review diffs a layer from its task's parent in the ledger, so an unowned layer between them is reviewed as the upper layer's own diff"
-status: open
+status: done
 tier: 2
 filed: 2026-11-29
+closed: 2026-12-01
 specs: [SA-0464]
-prs: [1360, 1361, 1363]
+prs: [1360, 1361, 1363, 1382]
 commits: []
 cites: []
 related: [b-f91b7b, b-f10412]
@@ -44,3 +45,4 @@ predecessor.
 ## Record
 
 - 2026-11-29: filed from the spec loop's run 88.
+- 2026-12-01: done by `SA-0464` in the spec loop's run 90, PR #1382. The end review reads each layer's pull request base first, and finish 115 graded `SA-0463` from its own base. Both cells died in the cell runtime, so the delegate applied run 1's exported patch by hand. Finish 114's follow-up `SA-0465` is queued.

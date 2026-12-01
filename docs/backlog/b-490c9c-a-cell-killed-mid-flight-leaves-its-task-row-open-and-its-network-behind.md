@@ -49,3 +49,4 @@ stop the next cell from starting.
   (`saffron/reconcile.py:222-226`). `set_task_state` then sums its spend from its
   closed attempts. Left: `saffron cell` and `saffron reconcile` still leave the
   row open. A leftover network still blocks a rerun of the same spec.
+- 2026-12-01: recurred in the spec loop's run 90. A wedged `saffron-cell-SA-0464` kept its network and both volumes. `container stop` hung, and `kill` and `delete --force` returned 0 with the container still running. `container-runtime-linux` and `container-network-vmnet` helpers survived `container system stop`, and ending those two processes freed the resources.

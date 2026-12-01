@@ -1,11 +1,12 @@
 ---
 id: b-69f30d
 title: "The comment above `STALE_PUSH_STATES` names three readers and misses `cli._adopt`"
-status: open
+status: done
 tier: 3
 filed: 2026-11-27
+closed: 2026-12-01
 specs: [SA-0463]
-prs: []
+prs: [1383]
 commits: []
 cites: []
 related: [b-619b7d]
@@ -28,3 +29,4 @@ The comment names every reader, or names none. `SA-0438` merges first.
 ## Record
 
 - 2026-11-27: filed from the spec loop's run 86.
+- 2026-12-01: done by `SA-0463` in the spec loop's run 90, PR #1383.
