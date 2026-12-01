@@ -3,7 +3,7 @@ id: SA-0466
 title: "A REBUT fix turn that ends with no result event leaves every blocker unjudged, and no second fix turn follows it"
 type: bug
 priority: 1
-estimated_lines: 78
+estimated_lines: 79
 estimate_measured: true
 touches:
   - saffron/phases/rebut.py
@@ -55,8 +55,9 @@ max_turns: 260
 acceptance:
   - claim: >-
       A REBUT fix turn that raises `implement.AgentFailed` with no result
-      event, while HEAD stays where it was, runs once more. A raise with no
-      result event is one whose attempt carries `cost_floor_usd_est`. The
+      event, while HEAD stays where it was, is followed by a second fix
+      turn. A raise with no result event is one whose attempt carries a
+      `cost_floor_usd_est` that is not None, $0.00 included. The
       second fix turn takes the first one's prompt and resumes the session
       the first one resumed. It is passed a `last_cost_usd` of 0.0, while the
       first keeps the carry `run_rebut` was given. One REBUT line comes
@@ -66,11 +67,12 @@ acceptance:
       reads that answer. REBUT's cost sums every call, the crashed one
       included. The first error is kept as `first_fix_error` on the
       `RebuttalTurn`, and under `rebuttal` in `RebutResult.as_dict`. The
-      witness drives three crashes: a runner that exited, a wall bound kill
-      and an idle bound kill. After each, one second fix turn argues with
-      HEAD still unmoved, and another moves HEAD. Every one of the six ends
+      witness drives four crashes: a runner that exited, a wall bound kill,
+      an idle bound kill, and a runner that exited with a $0.00 floor and a
+      $2.00 carry. After each, one second fix turn argues with HEAD still
+      unmoved, and another moves HEAD. Every one of the eight ends
       `READY_FOR_REVIEW` on a confirmed verdict.
-    witness: tests/test_rebut.py::test_a_fix_turn_with_no_result_event_and_head_unmoved_runs_once_more_and_is_judged
+    witness: tests/test_rebut.py::test_a_fix_turn_with_no_result_event_and_head_unmoved_is_followed_by_a_second_fix_turn_and_is_judged
     positive_case: >-
       The recorder that reads 0.0 as the second fix turn's carry reads the
       `run_rebut` carry on the first, through the same kwargs. So a carry
@@ -83,25 +85,28 @@ acceptance:
       - "No REBUT line comes between the two fix turns."
       - "`as_dict` leaves `first_fix_error` out of its `rebuttal` object."
       - "HEAD is not measured again after the second fix turn, so a second fix turn that moves HEAD reads as a claimed fix with no commit."
+      - "The floor is read by truthiness, so a $0.00 floor earns no second fix turn."
     covers:
       - set: the ways a fix turn ends with no result event
         members:
           - member: the runner exited on its own, with no bound
-            driven_by: tests/test_rebut.py::test_a_fix_turn_with_no_result_event_and_head_unmoved_runs_once_more_and_is_judged
+            driven_by: tests/test_rebut.py::test_a_fix_turn_with_no_result_event_and_head_unmoved_is_followed_by_a_second_fix_turn_and_is_judged
           - member: the wall bound killed it
             driven_by: "Only a runner that exited earns the second fix turn, so a wall or idle bound kill does not."
           - member: the idle bound killed it
             driven_by: "Only a runner that exited earns the second fix turn, so a wall or idle bound kill does not."
+          - member: a runner that exited with a $0.00 floor
+            driven_by: "The floor is read by truthiness, so a $0.00 floor earns no second fix turn."
       - set: what the second fix turn does
         members:
           - member: argues, with HEAD still unmoved
-            driven_by: tests/test_rebut.py::test_a_fix_turn_with_no_result_event_and_head_unmoved_runs_once_more_and_is_judged
+            driven_by: tests/test_rebut.py::test_a_fix_turn_with_no_result_event_and_head_unmoved_is_followed_by_a_second_fix_turn_and_is_judged
           - member: moves HEAD
             driven_by: "HEAD is not measured again after the second fix turn, so a second fix turn that moves HEAD reads as a claimed fix with no commit."
       - set: what the second fix turn shares with the first
         members:
           - member: the prompt
-            driven_by: tests/test_rebut.py::test_a_fix_turn_with_no_result_event_and_head_unmoved_runs_once_more_and_is_judged
+            driven_by: tests/test_rebut.py::test_a_fix_turn_with_no_result_event_and_head_unmoved_is_followed_by_a_second_fix_turn_and_is_judged
           - member: the resumed session
             driven_by: "The second fix turn resumes no session, or a session other than the one the first resumed."
           - member: no carry on the second, the carry kept on the first
@@ -158,7 +163,9 @@ acceptance:
             driven_by: "The why names the second error and drops the first."
   - claim: >-
       Only a fix turn that raised with no result event and left HEAD
-      unmoved earns a second one, and only then is `first_fix_error` set. A
+      unmoved is followed by a second fix turn, and only then is
+      `first_fix_error` set. Such a raise carries a `cost_floor_usd_est`
+      that is not None, $0.00 included. A
       fix turn earns none when it moved HEAD, when it failed with a result
       event, or when it failed with no attempt. The witness counts fix turns
       for each row. One is a crash with no result event that moved
@@ -166,8 +173,9 @@ acceptance:
       signal spelled by `terminal_reason` alone and by `subtype` alone.
       Last is a failure carrying no attempt. Each makes one fix call and
       leaves `first_fix_error` unset. A crash with no result event and HEAD
-      unmoved makes two fix calls and sets it.
-    witness: tests/test_rebut.py::test_only_a_fix_turn_with_no_result_event_and_head_unmoved_runs_once_more
+      unmoved makes two fix calls and sets it, with its floor at $0.30 and
+      at $0.00.
+    witness: tests/test_rebut.py::test_only_a_fix_turn_with_no_result_event_and_head_unmoved_is_followed_by_a_second_fix_turn
     positive_case: >-
       The same test's row with a crash, no result event and HEAD unmoved
       makes two fix calls through the same counter, and sets
@@ -177,6 +185,7 @@ acceptance:
       - "A crash with no result event earns a second fix turn whether or not HEAD moved."
       - "A raise with no result event is read from `terminal_reason` being unset, not from the attempt's floor."
       - "A failure with no attempt counts as a raise with no result event."
+      - "The floor is read by truthiness, so a $0.00 floor earns no second fix turn."
     covers:
       - set: the fix turns that earn no second one
         members:
@@ -192,6 +201,12 @@ acceptance:
             driven_by: "A raise with no result event is read from `terminal_reason` being unset, not from the attempt's floor."
           - member: a failure with no attempt
             driven_by: "A failure with no attempt counts as a raise with no result event."
+      - set: the floors of a crash with HEAD unmoved
+        members:
+          - member: a nonzero floor
+            driven_by: "A raise with no result event is read from `terminal_reason` being unset, not from the attempt's floor."
+          - member: a $0.00 floor
+            driven_by: "The floor is read by truthiness, so a $0.00 floor earns no second fix turn."
   - claim: >-
       A second fix turn gets REBUT's whole cap, `REBUT_CAP_USD`, again,
       since the crash before it did nothing. The extraction's and the
@@ -373,7 +388,7 @@ argument". It names a silence when the agent crashed.
 
 **`DESIGN.md` §5.6 as amended.** Its first paragraph now speaks of a fix
 turn that ends with no result event and leaves HEAD where it was. It says
-such a turn attempted nothing, so it runs once more. The extraction paragraph says the fix turn is not
+such a turn attempted nothing, so a second fix turn follows it. The extraction paragraph says the fix turn is not
 repeated for an unreadable extraction. A fix turn is repeated once only
 when it ended with no result event and HEAD did not move. The paragraph
 then states the cap, the carry and the line the criteria pin.
@@ -381,9 +396,12 @@ then states the cap, the carry and the line the criteria pin.
 **Where the change goes.** `run_rebut` decides on the second fix turn,
 since it alone measures HEAD. `run_rebuttal` still makes one fix call per
 call. Have it say on the `RebuttalTurn` whether its fix turn raised with no
-result event. Then `run_rebut` calls it once more with a carry of 0.0, sums
-the two costs, keeps the first error and measures HEAD again. Read the
-floor field on the attempt, and only when the attempt is present. Read
+result event. Then `run_rebut` calls it for a second fix turn, with a
+carry of 0.0. It sums the two costs, keeps the first error and measures
+HEAD again. Read the
+floor field on the attempt, and only when the attempt is present. Compare
+it with None, since a no-result floor can be $0.00
+(`saffron/phases/implement.py:384`, `tests/test_implement.py:1230`). Read
 neither the message text nor `bound`. Update `run_rebuttal`'s docstring
 line about the fix turn, since `run_rebut` now calls it twice. Keep the
 second `RebuttalTurn`'s rebuttals, error and session id.
@@ -422,10 +440,16 @@ drives its three `rebuttal-death-*` rows with `_wall_cut_turn`
 (`tests/test_session.py:1490-1507`). That helper models `run_agent`'s
 raise with no result event, but omits the floor `run_agent` sets. Give it
 `cost_floor_usd_est=cost`. Those three rows then earn a second fix turn.
-The $3.00 row's second fix turn takes the next scripted turn. The $10.00
-and $12.00 rows' second fix turns are refused. Each still ends
-`REBUTTAL_UNJUDGED` with no "ran out". Each row's expected line becomes the
-crash's opening sentence (`:6251-6253`). With those edits every test in
+Each second fix turn gets a fresh $10.00, so none is refused. The $10.00
+and $12.00 rows are no exception, since `wrap` refuses a call only when
+nothing is left (`saffron/cell/session.py:225-226`). A refusal there would
+be a cut, since `open` clears the mark, and would end `EXHAUSTED`. Script
+each row's second fix turn explicitly, so the turn meant for it is never
+taken as the extraction. A `second_fix` argument to `_rebut_capped` can
+insert it right after the rebuttal turn. The prototype scripted it as a
+second death at $0.01. Each row still ends `REBUTTAL_UNJUDGED` with no "ran
+out", and its expected line becomes the crash's opening sentence
+(`tests/test_session.py:6251-6253`). With those edits every test in
 `tests/test_session.py` passed on the prototype.
 
 **Building the witnesses.** In `tests/test_rebut.py`, the three new tests
@@ -433,7 +457,7 @@ need a `run_rebut` whose HEAD answers change between calls. The module's
 `_run` measures a constant. A fake raise with no result event is an
 `AgentFailed` whose attempt has no session and no `terminal_reason`. Its
 subtype is `"error"`, its `bound` the one under test, and its
-`cost_floor_usd_est` set. The
+`cost_floor_usd_est` set, $0.00 in one row. The
 module's `_agent` records each call's kwargs, `resume` and `last_cost_usd`
 among them. Give the recorder and the `emit` one list, so the REBUT line's
 place between the two fix calls is read off one timeline. In
@@ -441,7 +465,12 @@ place between the two fix calls is read off one timeline. In
 `_drive` with the plan, implement and lens turns it builds. `_rebuttable`
 with `rebut_commits=0` keeps HEAD unmoved, `_rebut_turn_options` reads each
 REBUT call's `max_budget_usd`, and `_rebuttal_fixed_prefix` counts fix
-turns.
+turns. Criterion 4's $12.00 repair row needs HEAD unmoved after the first
+fix turn and moved after the second. `_rebuttable`'s `_commits_ahead`
+answers a constant after its first call (`tests/test_session.py:5732-5735`).
+So that row stubs `commits_ahead` itself, answering 1 for IMPLEMENT, 0
+after the first fix turn and 1 from then on. `_rebut_repair_drive` takes
+that stub as `after_stub`.
 
 **This change is new code.** The base has no line for the second fix turn
 or the new why. So no mutant can pin their spelling. Each

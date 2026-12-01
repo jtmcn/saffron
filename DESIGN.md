@@ -1314,7 +1314,7 @@ This section argued until 2026-09-02 that lens #3 in a naive design would be "te
 
 ### 5.6 Phase 4b — REBUT
 
-The implementer session resumes and gets the confirmed blockers, then each anchored concern numbered after them. **One** attempt to either fix each or argue the finding is wrong. A fix turn that ends with no result event and leaves HEAD where it was attempted nothing, so it runs once more (b-acecf4). Both outcomes recorded. Gates re-run. A concern's answer is recorded, and the pull request shows it whenever REBUT's result stands. No lens verdicts it.
+The implementer session resumes and gets the confirmed blockers, then each anchored concern numbered after them. **One** attempt to either fix each or argue the finding is wrong. A fix turn that ends with no result event and leaves HEAD where it was attempted nothing. So it is followed by a second fix turn (b-acecf4). Both outcomes recorded. Gates re-run. A concern's answer is recorded, and the pull request shows it whenever REBUT's result stands. No lens verdicts it.
 
 **An unreadable rebuttal is recorded as unreadable, never as no answer** (item 42). The ledger's rebuttal fact covers each confirmed blocker and each anchored concern. It says whether the implementer answered it, left it unanswered, or answered in a turn nobody could read. The morning queue counts the last two apart from a sustained blocker. Before this, all three read as no argument, and `SA-0040`'s critic confirmed a blocker whose answer a trailing comma had destroyed.
 

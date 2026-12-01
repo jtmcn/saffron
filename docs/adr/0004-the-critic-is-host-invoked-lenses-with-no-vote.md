@@ -87,6 +87,11 @@ anchors. One that does not anchor is still recorded `anchored = false`.
 Each goes to REBUT as an anchored blocker does
 (b-e40d09).
 
+Amended 2026-12-01, `SA-0466` (b-acecf4): a fix turn that ends with no result
+event and leaves HEAD unmoved attempted nothing. A second fix turn follows it
+on a fresh $10.00 cap, and the reserves open from what that turn left. Both
+turns' costs count, so REBUT can spend past its cap by one crashed fix turn.
+
 Otherwise the implementer gets one attempt to fix each blocker or argue against
 it. A rebuttal that neither moved HEAD nor argued halts at `REBUTTING`, and the
 gates do not run. Otherwise the gates run again, and a red re-run ends the task
