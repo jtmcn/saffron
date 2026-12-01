@@ -57,3 +57,21 @@ edits and killed.
      wrong spelling of the call dies in the fake.
 120. A call count in a claim names the one command it counts, so a cache
      elsewhere in the same fake cannot change it.
+
+## SA-0467 (b-e556a8)
+
+One writer, two reviews and two writer revisions. The writer took 32
+minutes. It widened the operator's decision on evidence. Since `SA-0464`,
+the end review refuses a layer still based on the default branch before
+`publish_finish` runs, so the spec retargets in `_finish` first. Round 1
+found one blocker: criterion 4 drove only a refused edit, so an edit that
+exited 0 and never took reached the end review. The delegate measured
+`gh pr edit`'s refusals live with no write. Round 2 found no blocker. Its
+three concerns were members of step 4 that no witness drove, and a set in
+`_finish` that holds the stack base's branch where the resolver's does not.
+29 wrong versions, all run as edits and killed.
+
+121. A refusal criterion drives every way the action can fail to take,
+     including an exit-0 call whose effect reads back unchanged.
+122. Where two modules build a set of the same name, the spec names which
+     one decides, and a witness case sits where they differ.
