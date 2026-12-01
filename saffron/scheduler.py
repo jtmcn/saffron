@@ -171,7 +171,6 @@ DEPENDENCY_WAITING_STATES = frozenset(
 DEPENDENCY_DEAD_STATES = frozenset({"REJECTED", "EXHAUSTED"})
 
 # A row in either state needs a push recorded in that same state to be trusted (`SA-0330`, `b-e9dd4c`).
-# `_stale_push_state`, `reconcile`'s `MERGE_ONLY_STATES`, and the push guard in `phases/package.py` all read it.
 STALE_PUSH_STATES = frozenset({"REBUTTAL_UNJUDGED", "REVIEW_INCOMPLETE"})
 
 
@@ -183,6 +182,19 @@ def _stale_push_state(row: sqlite3.Row) -> bool:
     one rule `task.py`'s one-parent and multi-parent resolvers and
     `_stack_base_candidate` all read, rather than three copies of it."""
     return row["state"] in STALE_PUSH_STATES and row["pushed_in_state"] != row["state"]
+
+
+def _adopted_untrusted_push(row: sqlite3.Row) -> bool:
+    """Whether a `_stale_push_state` row's own push was a kept `saffron
+    adopt`'s, recorded untrusted (b-10db37). True only when
+    `pushed_in_state` is `None` and `pushed_sha` is a resolved sha. A
+    row from before that column, or a migrated one, also carries `None`.
+    An untrusted push whose sha does not resolve never reads as adopted.
+    A push recorded in an earlier state leaves `pushed_in_state` set to
+    that state, so it never reads as adopted here."""
+    return row["pushed_in_state"] is None and bool(
+        _RESOLVED_SHA.fullmatch(row["pushed_sha"] or "")
+    )
 
 
 # The other side of the same rule: re-queue when nothing was learned about
@@ -1263,8 +1275,8 @@ def _refuse(
     return None
 
 
-# Two of the three remedies a non-qualifying parent's cause ends on.
-# The adopt remedy names its id, so `_stack_base_candidate` builds it inline.
+# Two of the four remedies a non-qualifying parent's cause ends on.
+# The other two name the dep's id, so `_stack_base_candidate` builds them inline.
 _RUN_TO_PR_FIRST = "run it to a pull request first"
 _MERGE_OR_RERUN = "merge it, or rerun it"
 
@@ -1282,8 +1294,8 @@ def _stack_base_candidate(
     Reads `dep`'s tasks the way `task._resolve_stacked_on` does without a
     `gh`: the newest row in `DEPENDENCY_WAITING_STATES`. It qualifies only
     with a `branch`, a resolved `pushed_sha`, and a `pr_url` on that row.
-    A stale `STALE_PUSH_STATES` row refuses as `_MERGE_OR_RERUN` first
-    (`SA-0330`, `b-e9dd4c`). `pr_url_by_task` comes from `ledger.tasks_by_repo`.
+    A stale `STALE_PUSH_STATES` row refuses as `_MERGE_OR_RERUN`, unless its
+    own push reads adopted and untrusted (b-10db37), with its own remedy.
     """
     rows = ledger.tasks_by_spec_id(repo_id, dep)
     waiting = [row for row in rows if row["state"] in DEPENDENCY_WAITING_STATES]
@@ -1295,6 +1307,13 @@ def _stack_base_candidate(
     if not newest["branch"]:
         return f"{dep}'s newest waiting task records no branch", _RUN_TO_PR_FIRST
     if _stale_push_state(newest):
+        if _adopted_untrusted_push(newest):
+            return (
+                f"{dep}'s newest waiting task is {newest['state']} and its "
+                "latest push was adopted and is untrusted",
+                f"merge it, or run `saffron adopt {dep} <pr>` once its head "
+                "re-gates green",
+            )
         return (
             f"{dep}'s newest waiting task is {newest['state']} and its "
             "latest run pushed nothing",

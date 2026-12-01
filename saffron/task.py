@@ -117,6 +117,7 @@ from saffron.repos.mirror import (
 from saffron.repos.policy import PolicyError, load_policy, parse_policy
 from saffron.scheduler import (
     DEPENDENCY_WAITING_STATES,
+    _adopted_untrusted_push,
     _branch,
     _deepest_open_parent,
     _entry_subject,
@@ -594,6 +595,11 @@ def _resolve_stacked_on(
     if _stale_push_state(newest) and not _parent_landed(
         rows, parent_id, mirror=mirror, base_sha=base_sha
     ):
+        if _adopted_untrusted_push(newest):
+            raise _StackingRefused(
+                f"{parent_id} is {newest['state']} and its latest push was "
+                "adopted and is untrusted"
+            )
         raise _StackingRefused(
             f"{parent_id} is {newest['state']} and its latest run pushed nothing"
         )
