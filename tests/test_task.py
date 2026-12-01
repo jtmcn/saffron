@@ -6149,3 +6149,178 @@ def test_only_queue_line_and_the_live_row_construct_a_queue_line():
             ("saffron/task.py", "_live_row"),
         ]
     )
+
+
+def test_a_one_parent_refusal_names_a_kept_adopts_untrusted_push(tmp_path):
+    """`task._resolve_stacked_on`'s one-parent stale refusal names a head
+    that a kept `saffron adopt` recorded untrusted (b-10db37). A newest
+    waiting row raises the new wording when `pushed_in_state` is `None`
+    and `pushed_sha` is a resolved sha. Any other stale row keeps the
+    base wording. A kept-adopt row with its own `MERGED` row is not
+    refused, and the resolver fetches its branch. Driven with no `gh`
+    and with a `gh` that answers the pull request open.
+    """
+    import subprocess as _subprocess
+
+    from saffron.ledger import Ledger as _Ledger
+
+    def _gh_open(_argv):
+        return _subprocess.CompletedProcess(
+            _argv,
+            0,
+            stdout=json.dumps({"state": "OPEN", "reviewDecision": None}),
+            stderr="",
+        )
+
+    def _seed(name):
+        ledger = _Ledger(tmp_path / f"{name}.db")
+        repo_id = ledger.upsert_repo(
+            "r", f"https://example.invalid/{name}.git", "/m.git", None
+        )
+        return ledger, repo_id
+
+    def _new_task(ledger, repo_id, parent_id, spec_sha="s"):
+        run_id = ledger.create_run(repo_id, base_sha="a" * 40)
+        return ledger.create_task(
+            run_id, spec_id=parent_id, spec_sha=spec_sha, branch=f"saffron/{parent_id}"
+        )
+
+    def _adopted(ledger, repo_id, parent_id, state, sha):
+        task_id = _new_task(ledger, repo_id, parent_id)
+        ledger.set_task_package(
+            task_id,
+            "READY_FOR_REVIEW",
+            f"saffron/{parent_id}",
+            "1" * 40,
+            f"https://example.invalid/{parent_id}-first",
+        )
+        ledger.set_task_state(task_id, state)
+        ledger.adopt_pull_request(
+            task_id, f"https://example.invalid/{parent_id}-adopted"
+        )
+        ledger.record_push(task_id, sha, trusted=False)
+        return task_id
+
+    def _no_push(ledger, repo_id, parent_id, state):
+        task_id = _new_task(ledger, repo_id, parent_id)
+        ledger.set_task_state(task_id, state)
+        return task_id
+
+    def _earlier_push(ledger, repo_id, parent_id, state):
+        task_id = _new_task(ledger, repo_id, parent_id)
+        ledger.set_task_package(
+            task_id,
+            "READY_FOR_REVIEW",
+            f"saffron/{parent_id}",
+            "2" * 40,
+            f"https://example.invalid/{parent_id}",
+        )
+        ledger.set_task_state(task_id, state)
+        return task_id
+
+    def _unresolved_adopted(ledger, repo_id, parent_id, state):
+        task_id = _new_task(ledger, repo_id, parent_id)
+        ledger.set_task_state(task_id, state)
+        ledger.adopt_pull_request(
+            task_id, f"https://example.invalid/{parent_id}-adopted"
+        )
+        ledger.record_push(task_id, "abc", trusted=False)
+        return task_id
+
+    def _call(ledger, repo_id, parent_id, *, gh):
+        return task_module._resolve_stacked_on(
+            ledger,
+            repo_id,
+            [parent_id],
+            mirror=tmp_path,
+            url="https://example.invalid/repo.git",
+            spec_id="CHILD-1",
+            emit=lambda _e: None,
+            gh=gh,
+            base_sha=None,
+        )
+
+    for gh_label, gh in (("none", None), ("open", _gh_open)):
+        for state in ("REBUTTAL_UNJUDGED", "REVIEW_INCOMPLETE"):
+            # Adopted and untrusted: the new wording.
+            parent_id = f"PA-{gh_label}-{state}-1"
+            ledger, repo_id = _seed(f"adopted-{gh_label}-{state}")
+            _adopted(ledger, repo_id, parent_id, state, "a" * 40)
+            try:
+                with pytest.raises(task_module._StackingRefused) as excinfo:
+                    _call(ledger, repo_id, parent_id, gh=gh)
+                assert str(excinfo.value) == (
+                    f"{parent_id} is {state} and its latest push was "
+                    "adopted and is untrusted"
+                )
+            finally:
+                ledger.close()
+
+            # No push at all: the base wording.
+            parent_id = f"PB-{gh_label}-{state}-1"
+            ledger, repo_id = _seed(f"nopush-{gh_label}-{state}")
+            _no_push(ledger, repo_id, parent_id, state)
+            try:
+                with pytest.raises(task_module._StackingRefused) as excinfo:
+                    _call(ledger, repo_id, parent_id, gh=gh)
+                assert str(excinfo.value) == (
+                    f"{parent_id} is {state} and its latest run pushed nothing"
+                )
+            finally:
+                ledger.close()
+
+        # Pushed in an earlier state, with a url, not adopted: the base wording.
+        parent_id = f"PC-{gh_label}-1"
+        ledger, repo_id = _seed(f"earlier-{gh_label}")
+        _earlier_push(ledger, repo_id, parent_id, "REBUTTAL_UNJUDGED")
+        try:
+            with pytest.raises(task_module._StackingRefused) as excinfo:
+                _call(ledger, repo_id, parent_id, gh=gh)
+            assert str(excinfo.value) == (
+                f"{parent_id} is REBUTTAL_UNJUDGED and its latest run pushed nothing"
+            )
+        finally:
+            ledger.close()
+
+        # Adopted, but the sha never resolves: the base wording.
+        parent_id = f"PD-{gh_label}-1"
+        ledger, repo_id = _seed(f"unresolved-{gh_label}")
+        _unresolved_adopted(ledger, repo_id, parent_id, "REBUTTAL_UNJUDGED")
+        try:
+            with pytest.raises(task_module._StackingRefused) as excinfo:
+                _call(ledger, repo_id, parent_id, gh=gh)
+            assert str(excinfo.value) == (
+                f"{parent_id} is REBUTTAL_UNJUDGED and its latest run pushed nothing"
+            )
+        finally:
+            ledger.close()
+
+        # Adopted and untrusted, but already landed by a MERGED row: not refused.
+        parent_id = f"PE-{gh_label}-1"
+        ledger, repo_id = _seed(f"landed-{gh_label}")
+        landed_task = _new_task(ledger, repo_id, parent_id)
+        ledger.set_task_state(landed_task, "MERGED")
+        adopted_task = _adopted(
+            ledger, repo_id, parent_id, "REBUTTAL_UNJUDGED", "a" * 40
+        )
+        try:
+            calls = []
+
+            def _fetch_double(branch, pushed_sha, _calls=calls, **kwargs):
+                _calls.append((branch, pushed_sha))
+                return "f" * 40, branch
+
+            with pytest.MonkeyPatch.context() as mp:
+                mp.setattr(task_module, "_fetch_parent_head", _fetch_double)
+                try:
+                    result = _call(ledger, repo_id, parent_id, gh=gh)
+                except task_module._StackingRefused as exc:
+                    pytest.fail(
+                        "a landed parent must never be refused, adopted or "
+                        f"not, but the resolver raised {exc!r}"
+                    )
+            assert result == ("f" * 40, f"saffron/{parent_id}")
+            assert calls == [(f"saffron/{parent_id}", "a" * 40)]
+            assert adopted_task  # the adopted row, not the merged one, is read
+        finally:
+            ledger.close()

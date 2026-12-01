@@ -1162,36 +1162,14 @@ def push_unpackaged_work(
     package_refusal: str | None = None,
     emit: Callable[[Event], None] | None = None,
 ) -> PushResult:
-    """A cell `package()` did not package still reaches here. Either
-    `package()` never ran, or it ran in the `exhausted` mode and produced
-    nothing, which `package_refusal` names, cleared of any credential.
-
-    **Onto the tree the cell built on, never the default branch.** The patch
-    is relative to `tree_base` (`patch.json`), applies there by construction,
-    and cannot conflict — so there is no three-way merge here and no
-    `MERGE_FAILED` to produce. A path that could hit one would have
-    recreated the loss it exists to prevent.
-
-    **The branch is `saffron/<SPEC-ID>`**, the same name `package()` uses,
-    pushed with the same force-with-lease `push_with_lease` gives PACKAGE. It
-    refuses beside another row at `READY_FOR_REVIEW`, or when the outcome's
-    own row or another at `CHANGES_REQUESTED`, `APPROVED`, `REBUTTAL_UNJUDGED`
-    or `EXHAUSTED` carries a pull request. Else it pushes only when the remote
-    branch is absent or already holds a sha this spec recorded as pushed.
-
-    **Only a diff `scope` passes**, judged by the policy at `tree_base` — the
-    one bound PACKAGE's own gates enforce before anything leaves the host.
-
-    **No pull request, no re-verification, no queue line, no ledger state
-    write.** Only `ledger.record_push` — the same call PACKAGE makes on
-    success — because `run_task` must not learn, from this path, that
-    PACKAGE ran.
-
-    **Never raises.** Every failure a push through here can hit — an
-    unreachable remote, a patch that will not apply, a credential, a lease
-    rejected because the branch moved mid-push — is reported through `emit`
-    and returned as a refusal. The task already failed on its own terms;
-    a failure pushing its leftovers must not become an infrastructure exit.
+    """A cell `package()` did not package still reaches here: it never ran, or
+    ran `exhausted` and produced nothing, named by `package_refusal`. It
+    pushes onto the tree the cell built on, never the default branch, so no
+    merge and no `MERGE_FAILED`. The branch is `saffron/<SPEC-ID>`, pushed
+    with the same force-with-lease PACKAGE uses. It refuses beside another
+    row at `READY_FOR_REVIEW`, or a pull request on one in
+    `{"EXHAUSTED", "CHANGES_REQUESTED", "APPROVED"} | STALE_PUSH_STATES`.
+    Only a diff `scope` passes. Writes only `ledger.record_push`. Never raises.
     """
     if emit is None:
         # Same default `package()` and `run_task` both fall back to: a caller

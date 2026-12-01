@@ -4800,6 +4800,133 @@ def test_a_stack_order_refuses_a_child_whose_review_incomplete_stack_base_pushed
     )
 
 
+def test_a_stack_order_names_a_kept_adopts_untrusted_push_and_the_adopt_remedy(
+    tmp_path, ledger
+):
+    """`_stack_base_candidate`'s stale-row refusal names a head a kept
+    `saffron adopt` recorded untrusted (b-10db37). A newest waiting row in
+    either `STALE_PUSH_STATES` state, with `pushed_in_state` `None` and a
+    resolved `pushed_sha`, gets a new cause and its own adopt remedy.
+    Any other stale row keeps the base cause and `_MERGE_OR_RERUN`. Five
+    row shapes drive each of the two states, ten children in one scan.
+    """
+    from saffron.scheduler import _MERGE_OR_RERUN, _stack_base_candidate
+
+    directory = _spec_dir(tmp_path)
+    repo_id = _repo(ledger)
+
+    def _adopted_row(dep_id, sha):
+        """`READY_FOR_REVIEW` with a trusted push and url, then adopted
+        untrusted once it goes stale."""
+        row = _task_at(
+            ledger, repo_id, spec_id=dep_id, spec_sha="s", state="READY_FOR_REVIEW"
+        )
+        set_task_package(
+            ledger,
+            row,
+            "READY_FOR_REVIEW",
+            branch=f"saffron/{dep_id}",
+            pushed_sha="1" * 40,
+            pr_url=f"https://example.invalid/{dep_id}-first",
+        )
+        ledger.set_task_state(row, state)
+        ledger.adopt_pull_request(row, f"https://example.invalid/{dep_id}-adopted")
+        ledger.record_push(row, sha, trusted=False)
+        return row
+
+    def _nopush_row(dep_id):
+        """Never pushed at all, in the stale state from creation."""
+        return _task_at(ledger, repo_id, spec_id=dep_id, spec_sha="s", state=state)
+
+    def _earlier_push_row(dep_id):
+        """Pushed, with a url, while `READY_FOR_REVIEW`, then moved to the
+        stale state with no further push. A trusted push recorded in an
+        earlier state, not adopted."""
+        row = _task_at(
+            ledger, repo_id, spec_id=dep_id, spec_sha="s", state="READY_FOR_REVIEW"
+        )
+        set_task_package(
+            ledger,
+            row,
+            "READY_FOR_REVIEW",
+            branch=f"saffron/{dep_id}",
+            pushed_sha="2" * 40,
+            pr_url=f"https://example.invalid/{dep_id}",
+        )
+        ledger.set_task_state(row, state)
+        return row
+
+    def _unresolved_adopted_row(dep_id):
+        """Adopted, but with an untrusted push whose sha never resolves."""
+        row = _task_at(ledger, repo_id, spec_id=dep_id, spec_sha="s", state=state)
+        ledger.adopt_pull_request(row, f"https://example.invalid/{dep_id}-adopted")
+        ledger.record_push(row, "abc", trusted=False)
+        return row
+
+    # Kind 1 and 2 are the two adopted shapes, 40- and 64-hex sha.
+    # Kind 3, 4 and 5 keep the base cause and `_MERGE_OR_RERUN`.
+    kinds = {
+        1: ("adopted", lambda dep_id: _adopted_row(dep_id, "a" * 40)),
+        2: ("adopted", lambda dep_id: _adopted_row(dep_id, "b" * 64)),
+        3: ("base", _nopush_row),
+        4: ("base", _earlier_push_row),
+        5: ("base", _unresolved_adopted_row),
+    }
+    dep_ids: dict[str, tuple[str, str, str]] = {}
+    for state in ("REBUTTAL_UNJUDGED", "REVIEW_INCOMPLETE"):
+        tag = "RU" if state == "REBUTTAL_UNJUDGED" else "RI"
+        for n, (outcome, seed) in kinds.items():
+            dep_id = f"TB{tag}-{n}"
+            child_id = f"TB{tag}C-{n}"
+            seed(dep_id)
+            dep_ids[child_id] = (dep_id, state, outcome)
+            _write_spec(
+                directory,
+                f"{child_id}.md",
+                id=child_id,
+                touches=[f"{child_id.lower()}.py"],
+                depends_on=[dep_id],
+            )
+
+    candidates, refusals = build_queue(directory, repo_id, ledger, stack=True)
+    reasons = {r.path.name: r.reason for r in refusals}
+
+    assert not candidates
+    assert len(reasons) == 10
+
+    for child_id, (dep_id, state, outcome) in dep_ids.items():
+        reason = reasons[f"{child_id}.md"]
+        assert reason.count(" — ") == 1
+        if outcome == "adopted":
+            tail = (
+                f"{dep_id}'s newest waiting task is {state} and its latest "
+                "push was adopted and is untrusted, so merge it, or run "
+                f"`saffron adopt {dep_id} <pr>` once its head re-gates green"
+            )
+            assert reason.endswith(tail)
+            result = _stack_base_candidate(ledger, repo_id, dep_id, {})
+            assert result == (
+                f"{dep_id}'s newest waiting task is {state} and its latest "
+                "push was adopted and is untrusted",
+                f"merge it, or run `saffron adopt {dep_id} <pr>` once its "
+                "head re-gates green",
+            )
+        else:
+            tail = (
+                f"{dep_id}'s newest waiting task is {state} and its latest "
+                "run pushed nothing, so merge it, or rerun it"
+            )
+            assert reason.endswith(tail)
+            assert "adopted" not in reason
+            result = _stack_base_candidate(ledger, repo_id, dep_id, {})
+            assert result == (
+                f"{dep_id}'s newest waiting task is {state} and its latest "
+                "run pushed nothing",
+                "merge it, or rerun it",
+            )
+            assert result[1] == _MERGE_OR_RERUN
+
+
 def test_a_stack_order_stacks_on_one_earlier_pull_request_and_refuses_a_spec_naming_another(
     tmp_path, ledger
 ):
@@ -6565,3 +6692,99 @@ def test_no_real_spec_is_refused_on_its_own_acceptance_criteria(tmp_path, ledger
         and r not in retired_first_shaped
         and r not in shared_symbol
     )
+
+
+def test_the_comment_above_stale_push_states_names_none_of_its_readers():
+    """The comment above `STALE_PUSH_STATES` in `saffron/scheduler.py` names
+    none of the modules or functions that read the set, found by `ast` over
+    every module under `saffron/`. It still says a row in either state needs
+    a push recorded in that same state (b-10db37)."""
+    import ast as _ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+    saffron_dir = repo_root / "saffron"
+
+    readers: set[str] = set()
+    for path in sorted(saffron_dir.rglob("*.py")):
+        try:
+            tree = _ast.parse(path.read_text())
+        except SyntaxError:
+            continue
+        for node in _ast.walk(tree):
+            if (
+                isinstance(node, _ast.ImportFrom)
+                and node.module == "saffron.scheduler"
+                and any(alias.name == "STALE_PUSH_STATES" for alias in node.names)
+            ):
+                readers.add(path.stem)
+            if isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
+                for inner in _ast.walk(node):
+                    if isinstance(inner, _ast.Name) and inner.id == "STALE_PUSH_STATES":
+                        readers.add(node.name)
+                        break
+
+    assert readers
+
+    def _matches_a_reader(text):
+        return any(re.search(rf"\b{re.escape(reader)}\b", text) for reader in readers)
+
+    base_second_line = (
+        "# `_stale_push_state`, `reconcile`'s `MERGE_ONLY_STATES`, and the "
+        "push guard in `phases/package.py` all read it."
+    )
+    assert _matches_a_reader(base_second_line)
+
+    lines = (saffron_dir / "scheduler.py").read_text().splitlines()
+    idx = next(
+        n
+        for n, line in enumerate(lines)
+        if line.strip().startswith("STALE_PUSH_STATES =")
+    )
+    block = []
+    i = idx - 1
+    while i >= 0 and lines[i].strip().startswith("#"):
+        block.insert(0, lines[i])
+        i -= 1
+    comment = "\n".join(block)
+
+    assert not _matches_a_reader(comment)
+    assert "same state" in comment
+
+
+def test_each_text_listing_the_stale_push_states_names_the_set_or_both():
+    """`push_unpackaged_work`'s docstring in `saffron/phases/package.py` and
+    `saffron/record/migrate.py`'s module docstring each name
+    `STALE_PUSH_STATES`, or both `REBUTTAL_UNJUDGED` and `REVIEW_INCOMPLETE`
+    (b-10db37). `push_unpackaged_work`'s docstring is ten lines or fewer,
+    counted as the `prose` gate counts them."""
+    import ast as _ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+
+    def _names_the_set_or_both(text):
+        return "STALE_PUSH_STATES" in text or (
+            "REBUTTAL_UNJUDGED" in text and "REVIEW_INCOMPLETE" in text
+        )
+
+    package_tree = _ast.parse((repo_root / "saffron/phases/package.py").read_text())
+    push_doc = next(
+        _ast.get_docstring(node, clean=False)
+        for node in _ast.walk(package_tree)
+        if isinstance(node, _ast.FunctionDef) and node.name == "push_unpackaged_work"
+    )
+    migrate_tree = _ast.parse((repo_root / "saffron/record/migrate.py").read_text())
+    migrate_doc = _ast.get_docstring(migrate_tree, clean=False)
+
+    assert push_doc is not None
+    assert migrate_doc is not None
+    assert _names_the_set_or_both(push_doc)
+    assert _names_the_set_or_both(migrate_doc)
+
+    docstring_width = 88
+    docstring_limit = 10
+    wrapped = [
+        line[i : i + docstring_width]
+        for line in push_doc.split("\n")
+        for i in range(0, max(len(line), 1), docstring_width)
+    ]
+    assert len(wrapped) <= docstring_limit
