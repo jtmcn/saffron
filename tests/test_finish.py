@@ -2051,6 +2051,30 @@ def test_publish_finish_reads_each_pull_request_base_through_the_end_reviews_own
     ]
     assert calls == [(gh, s.layers[0]["pr_url"]), (gh, s.layers[1]["pr_url"])]
 
+    # --- a pushed stack: every layer is read bottom to top, and the one
+    # other `gh` call is the finishing layer's `gh pr create` ---
+    pushed = _stack(tmp_path / "pushed", 3)
+    pushed_sha = _finishing_commit(pushed.mirror, pushed.layers[-1]["head"])
+    pushed_gh = _FakeGh(_bases(pushed.layers))
+    calls.clear()
+    pushed_lines = publish_finish(
+        pushed.ledger,
+        pushed.batch_id,
+        pushed_sha,
+        mirror=pushed.mirror,
+        url=pushed.url,
+        slug=pushed.slug,
+        verify=verify,
+        gh=pushed_gh,
+        workdir=tmp_path / "push-pushed",
+    )
+    assert len(pushed_lines) == 1
+    assert pushed_lines[0].startswith("pushed ")
+    assert calls == [(pushed_gh, layer["pr_url"]) for layer in pushed.layers]
+    others = [c for c in pushed_gh.calls if "baseRefName" not in c]
+    assert len(others) == 1
+    assert others[0][:3] == ["gh", "pr", "create"]
+
 
 def test_a_finishing_layers_fact_reaches_the_origin_at_exit(tmp_path, monkeypatch):
     """The `stack_finish` fact `publish_finish` writes reaches the

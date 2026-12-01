@@ -2954,6 +2954,14 @@ def test_a_layer_whose_pull_request_targets_another_layer_of_its_stack_is_diffed
     assert fields_p.base == f.q_head
     assert fields_p.diff_base == f.q_head
 
+    # --- T1's pull request matches its stack base outside the batch ---
+    resolve_t = end_review.branch_heads(
+        f.mirror, f.url, gh=gh_for({"https://h/pull/RB-T1": "saffron/SB"})
+    )
+    fields_t1 = resolve_t(f.ledger, f.key_t1)
+    assert fields_t1.base == f.sb_head
+    assert fields_t1.diff_base == f.sb_head
+
     f.ledger.close()
 
 
@@ -3295,6 +3303,94 @@ def test_the_end_review_refuses_a_stack_before_any_lens_when_one_layers_pull_req
     assert stack_short.fields == {}
     assert gh_asks_short.count("https://h/pull/RB-U1") == 1
     assert gh_asks_short.count("https://h/pull/RB-U2") == 1
+
+    # --- batch S reviewed with B on C and C on A. A's gh exits non-zero at
+    # its first ask and answers outside the stack after, so a second ask refuses ---
+    gh_asks_s: list[str] = []
+
+    def spy_gh_s(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        gh_asks_s.append(argv[3])
+        if argv[3] == "https://h/pull/RB-A":
+            if gh_asks_s.count(argv[3]) == 1:
+                return subprocess.CompletedProcess(argv, 1, "", "gh hiccup")
+            return subprocess.CompletedProcess(argv, 0, "ELSEWHERE\n", "")
+        base = {"https://h/pull/RB-B": "saffron/C", "https://h/pull/RB-C": "saffron/A"}
+        return subprocess.CompletedProcess(argv, 0, base[argv[3]] + "\n", "")
+
+    specs_s = {spec_id: spec_for(spec_id) for spec_id in ("RB-A", "RB-B", "RB-C")}
+    cell_calls_s: list[str] = []
+    agent_calls_s: list[dict] = []
+    agent_s = _scripted(agent_calls_s, [_turn(_block([]))] * 7)
+    kwargs_s = _end_review_kwargs(f.mirror, _open_cell_double(cell_calls_s), agent_s)
+    kwargs_s["resolve"] = end_review.branch_heads(f.mirror, f.url, gh=spy_gh_s)
+    stack_s = end_review.run_end_review(
+        f.ledger, str(f.batch_s), 100.0, specs_s, **kwargs_s
+    )
+    assert len(cell_calls_s) == 4
+    assert len(agent_calls_s) == 7
+    assert stack_s.join is not None
+    assert stack_s.join.error is None
+    for layer in stack_s.layers:
+        assert layer.reviews != []
+        for r in layer.reviews:
+            assert r.error is None
+    assert gh_asks_s.count("https://h/pull/RB-A") == 1
+    prompts_b = [
+        _flatten(c["options"]["system_prompt"])
+        for c in agent_calls_s
+        if c["container"] == "critic-RB-B"
+    ]
+    assert len(prompts_b) == 2
+    for prompt in prompts_b:
+        assert "diff --git a/b1.txt b/b1.txt" in prompt
+        assert "c1.txt" not in prompt
+        assert "c2.txt" not in prompt
+
+    f.ledger.close()
+
+
+def test_a_resolver_raise_other_than_a_value_error_is_left_to_the_walks(
+    tmp_path, monkeypatch
+):
+    """A `RuntimeError` from the read before the join is left to the two walks,
+    as any raise other than the refusal is. T2's lenses record `error` at cost 0,
+    and T1 below it is still reviewed."""
+    import saffron.end_review as end_review
+
+    f = _pull_request_base_fixture(tmp_path, monkeypatch)
+    inner = end_review.branch_heads(f.mirror, f.url, gh=_stacking_gh(f.ledger))
+
+    def resolve(ledger: Ledger, task_key: str):
+        if task_key == f.key_t2:
+            raise RuntimeError("resolver broke")
+        return inner(ledger, task_key)
+
+    specs = {
+        spec_id: Spec(
+            id="RB-0003",
+            title="t",
+            type="chore",
+            body=f"body {spec_id}",
+            touches=["*"],
+            forbidden=[],
+            acceptance=[Criterion(claim="claim", witness="tests/test_rb.py::t")],
+        )
+        for spec_id in ("RB-T1", "RB-T2")
+    }
+    agent_calls: list[dict] = []
+    agent = _scripted(agent_calls, [_turn(_block([]))] * 2)
+    kwargs = _end_review_kwargs(f.mirror, _open_cell_double([]), agent)
+    kwargs["resolve"] = resolve
+    stack = end_review.run_end_review(f.ledger, str(f.batch_t), 100.0, specs, **kwargs)
+    assert len(agent_calls) == 2
+    by_key = {layer.task_key: layer for layer in stack.layers}
+    assert by_key[f.key_t2].reviews != []
+    for r in by_key[f.key_t2].reviews:
+        assert r.error is not None
+        assert r.cost_usd == 0.0
+    assert by_key[f.key_t1].reviews != []
+    for r in by_key[f.key_t1].reviews:
+        assert r.error is None
 
     f.ledger.close()
 

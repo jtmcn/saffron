@@ -18525,6 +18525,22 @@ def test_both_end_review_paths_print_the_pull_request_base_escalation_and_review
         "targets ELSEWHERE, not main"
     )
 
+    # --- with `gh` answering `main`, the in-batch end review reaches SY-1 ---
+    matching = _end_review_mutants_home(tmp_path / "matching", monkeypatch)
+    ledger = Ledger(matching.home / "ledger.db")
+    run = cli._stack_end_review(
+        pinned=task.PinnedBase(
+            mirror=matching.mirror, url=matching.url, base_sha=matching.base_sha
+        ),
+        repo=matching.repo,
+        ledger=ledger,
+        out_dir=matching.home / "out",
+    )
+    run(str(matching.batch_id), 6.0, {"SY-1": matching.spec})
+    ledger.close()
+    assert "PullRequestBaseRefused" not in capsys.readouterr().out
+    assert [spec_id for spec_id, _ in matching.calls] == ["SY-1"]
+
     batch = _end_review_mutants_home(tmp_path / "batch", monkeypatch)
     monkeypatch.setattr(
         cli.package_phase,
