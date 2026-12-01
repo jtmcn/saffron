@@ -3485,3 +3485,35 @@ critic's own, so they have no line.
 - `SA-0458` (#1370): the witness asserted a string's own tail as its suffix,
   and a comment denied a copy the file holds. **Bucket 3**. **Landed:** a
   review commit on #1370.
+
+## 2026-12-01, spec loop run 90 (#1381, #1382, #1383)
+
+- `SA-0462` (#1381): the landing witness drove `READY_FOR_REVIEW` alone, so
+  a check gated on the pending states passed it. **Bucket 3**. **Landed:** a
+  review commit on #1381.
+- `SA-0462` (#1381): the adopt fake answered any url, so asking about the
+  named pull request instead of the carried one passed. **Bucket 3**.
+  **Landed:** a review commit on #1381.
+- `SA-0462` (#1381): the adopt witness restated `_ADOPTABLE_STATES` as a
+  literal set. **Bucket 2**. **Landed:** a review commit on #1381.
+- `SA-0462` (#1381): no witness drove an `identical` compare on adopt, a
+  left line beside a merged task, or a moved row's merged head. **Bucket 3**.
+  **Landed:** a review commit on #1381.
+- `SA-0462` (#1381): a comment said a stamped `ORPHANED` row attaches a pull
+  request. **Bucket 3**. **Landed:** a review commit on #1381.
+- `SA-0464` (#1382): four witnesses left a matching predecessor, an uncached
+  unreadable answer, a pushed stack's reads and a matching base undriven.
+  **Bucket 3**. **Landed:** a review commit on #1382.
+- `SA-0464` (#1382): `branch_heads`' docstring said every other base raised,
+  and dropped the never-cached rule. **Bucket 3**. **Landed:** a review
+  commit on #1382.
+- `SA-0464` (#1382): a docstring used "parent", which `CONTEXT.md` avoids.
+  **Bucket 1**. **Landed:** a review commit on #1382.
+- `SA-0463` (#1383): the one-parent witness drove the earlier-push and
+  unresolved rows in one state only. **Bucket 3**. **Landed:** a review
+  commit on #1383.
+- `SA-0463` (#1383): no witness seeded a kept adopt over no earlier push,
+  though a comment said one did. **Bucket 3**. **Landed:** a review commit on
+  #1383.
+- `SA-0463` (#1383): `push_unpackaged_work`'s docstring dropped two of the
+  guard's refusals. **Bucket 3**. **Landed:** a review commit on #1383.

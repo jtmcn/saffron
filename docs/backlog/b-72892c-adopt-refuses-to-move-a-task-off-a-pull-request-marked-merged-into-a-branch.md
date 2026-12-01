@@ -1,11 +1,12 @@
 ---
 id: b-72892c
 title: "`saffron adopt` refuses to move a task off a pull request GitHub marked merged into a non-default branch, and `reconcile` can read that task as merged"
-status: open
+status: done
 tier: 2
 filed: 2026-11-29
+closed: 2026-12-01
 specs: [SA-0462]
-prs: [1362, 1363]
+prs: [1362, 1363, 1381]
 commits: []
 cites: [§5.7]
 related: [b-a7e5f3, b-bad3b0, b-f91b7b]
@@ -42,3 +43,4 @@ request merged into such a branch out of `MERGED`. Each has a test.
 ## Record
 
 - 2026-11-29: filed from the spec loop's run 88.
+- 2026-12-01: done by `SA-0462` in the spec loop's run 90, PR #1381. `reconcile` moves a merged task only when the default branch holds its merge commit, and `saffron adopt` moves a task off a carried pull request merged off the default branch. The cell ended `REBUTTAL_UNJUDGED` after its REBUT agent crashed, so the delegate finished it by hand.

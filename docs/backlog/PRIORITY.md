@@ -73,6 +73,9 @@ again.
 batch's spec writer revised a spec no `prose` gate read. The finish wrote it
 back, and re-verification went red.
 
+**Placed 2026-12-01**, from the spec loop's run 90: **b-acecf4**. A REBUT
+agent crashed, and every blocker stood unjudged with no retry.
+
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**7**~~, ~~**26**~~, ~~**40**~~, ~~**45**~~, ~~**46**~~, ~~**47**~~, ~~**50**~~, ~~**51**~~, ~~**57**~~, ~~**59**~~, ~~**61**~~, ~~**63**~~, ~~**69**~~, ~~**70**~~, ~~**71**~~, ~~**73**~~, ~~**74**~~, ~~**78**~~, ~~**81**~~, ~~**82**~~.
 - ~~**83**~~, ~~**84**~~, ~~**85**~~, ~~**88**~~, ~~**89**~~, ~~**94**~~, ~~**95**~~, ~~**97**~~, ~~**102**~~, ~~**109**~~, ~~**112**~~, ~~**114**~~, ~~**115**~~, ~~**117**~~, ~~**118**~~, ~~**120**~~, ~~**136**~~, ~~**137**~~, ~~**140**~~, ~~**141**~~.
@@ -224,20 +227,25 @@ and tokenless session logs still print the cell's token.
 **Placed 2026-11-22**, from the spec loop's run 82: **b-53354f**. REBUT
 ends a task unjudged on one API error, with no retry.
 
-**Placed 2026-11-27**, from the spec loop's run 86: **b-bad3b0**, **b-63e07a**,
+**Placed 2026-11-27**, from the spec loop's run 86: ~~**b-bad3b0**~~, **b-63e07a**,
 **b-0127fb**, **b-e93bf0**, **b-b6b5c5** and **b-f4de7d**. A kept `ORPHANED`
 row never reaches `MERGED`. A policy merged mid-batch broke PACKAGE. A stack
 batch's exempt set misses the base's lower layers. A held lock counts as an
 abort. The pool walk reads a refused name as a held /24. The cell runtime
 wedges until a reboot.
 
-**Placed 2026-11-29**, from the spec loop's run 88: **b-f91b7b**, **b-72892c**
-and **b-3e49f0**. A restack push made GitHub close a child as merged. `adopt`
+**Placed 2026-11-29**, from the spec loop's run 88: **b-f91b7b**, ~~**b-72892c**~~
+and ~~**b-3e49f0**~~. A restack push made GitHub close a child as merged. `adopt`
 cannot move a task off that pull request. The end review diffed a layer from
 its ledger parent, past an unowned layer.
 
 **Placed 2026-11-30**, from the spec loop's run 89: **b-651e80**. A finish's
 follow-up put back a docstring its spec had made false, and pinned it.
+
+**Placed 2026-12-01**, from the spec loop's run 90: **b-e556a8**,
+**b-ee82a6** and **b-e80c4d**. A finish whose publish escalated could not
+run again. The multi-parent refusal still says an adopted parent pushed
+nothing. Adopt cannot take a pending row left off the default branch.
 
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**36**~~, ~~**37**~~, ~~**38**~~, ~~**48**~~, ~~**52**~~, ~~**60**~~, ~~**72**~~, ~~**103**~~, ~~**104**~~, ~~**113**~~, ~~**135**~~, ~~**138**~~, ~~**142**~~, ~~**144**~~, ~~**146**~~, ~~**147**~~, ~~**148**~~, ~~**149**~~, ~~**152**~~, ~~**153**~~.
@@ -365,7 +373,7 @@ Each line keeps the order it was filed in.
   perfect-tense rule misses an irregular participle.
 - From run 79's reviews: **b-15c480**, a task with no run fact folds onto the
   first row at its `base_sha`. Then **b-2cf94c**, a refused `run_created`
-  append, **b-ce832b**, three texts that name `REBUTTAL_UNJUDGED` alone, and
+  append, ~~**b-ce832b**~~, three texts that name `REBUTTAL_UNJUDGED` alone, and
   **b-8d3de1**, the policy read at a commit in three places.
 - From the 2026-09-27 size pricing and spec loop run 32: **b-41664e**, **b-4b386f**,
   ~~**b-d96f14**~~, ~~**b-9b94c9**~~, **b-ff3141**, ~~**b-a99c76**~~, **b-3a8504**,
@@ -523,7 +531,7 @@ and **b-9bb8b7**. A spec missed the fixtures that pin the plan's sha. §5.3's
 `plan.json` lacks the estimate fields. Two resolvers copy one landedness rule.
 
 **Placed 2026-11-27**, from the spec loop's run 86: **b-6c3672**, **b-6b6127**
-and **b-69f30d**. The driver's raised-kill pattern is not the policy's.
+and ~~**b-69f30d**~~. The driver's raised-kill pattern is not the policy's.
 `check` prices a fixed generated file at the median overrun. A comment misses
 a reader of `STALE_PUSH_STATES`.
 
@@ -539,8 +547,11 @@ layer of a linked stack takes an unstack by hand.
 write ids intake refuses. The lock root lives in `task.py`. No witness drives
 a group after an all-owned one. No branch carries a follow-up's spec. A stale unprefixed base image shadows the fresh build.
 
-**Placed 2026-11-29**, from the spec loop's run 88: **b-10db37**. After a kept
+**Placed 2026-11-29**, from the spec loop's run 88: ~~**b-10db37**~~. After a kept
 adopt, a stale row's refusal says it pushed nothing and omits `saffron adopt`.
+
+**Placed 2026-12-01**, from the spec loop's run 90: **b-945d0f**. The
+driver's hold warning named a batch shell as a cell building on a layer.
 
 **Closed since they were placed here.** Each id stays so its record's tier still resolves.
 - ~~**14**~~, ~~**19**~~, ~~**22**~~, ~~**23**~~, ~~**56**~~, ~~**62**~~, ~~**64**~~, ~~**65**~~, ~~**68**~~, ~~**86**~~, ~~**87**~~, ~~**91**~~, ~~**99**~~, ~~**105**~~, ~~**106**~~, ~~**107**~~, ~~**110**~~, ~~**111**~~, ~~**123**~~, ~~**124**~~.

@@ -1,12 +1,12 @@
 ---
 id: b-ce832b
 title: Three texts still list the stale push states without REVIEW_INCOMPLETE
-status: open
+status: done
 tier: 3
 filed: 2026-11-18
-closed:
+closed: 2026-12-01
 specs: [SA-0463]
-prs: []
+prs: [1383]
 commits: []
 cites: []
 related: [b-e9dd4c]
@@ -33,3 +33,4 @@ Found in the spec loop's run 79, on #1258 (`SA-0408`). That spec gave
 Each text names the set or both states. `push_unpackaged_work`'s
 docstring is cut to ten lines or fewer in the same change, so the edit
 lowers the `prose` count rather than raising it.
+- 2026-12-01: done by `SA-0463` in the spec loop's run 90, PR #1383.
