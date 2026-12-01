@@ -1700,6 +1700,7 @@ def test_a_pull_request_merged_off_the_default_branch_leaves_its_task_as_it_was(
             assert result.left == [], name
             assert result.unasked == [], name
             assert _state(ledger, task_id) == "MERGED", name
+            assert _merged_head(ledger, task_id) == _LANDING_HEAD, name
         elif kind == "left":
             assert base is not None, name
             assert result.merged == [], name
@@ -1714,23 +1715,27 @@ def test_a_pull_request_merged_off_the_default_branch_leaves_its_task_as_it_was(
             assert _state(ledger, task_id) == state, name
             assert _merged_head(ledger, task_id) is None, name
 
+    for j, url in enumerate(_UNSPLITTABLE_URLS):
+        spec_id = f"SA-LAND-url-{j}"
+        task_id = _task(
+            ledger, repo_id, spec_id=spec_id, state="READY_FOR_REVIEW", pr_url=url
+        )
+        result = reconcile(ledger, repo_id, gh=_pr_view_only_gh(), spec_id=spec_id)
+        assert result.unasked == [task_id], url
+        assert _state(ledger, task_id) == "READY_FOR_REVIEW", url
 
-@pytest.mark.parametrize(
-    "pr_url",
-    [
-        "https://github.com/owner/repo",
-        "https://github.com/owner/repo/pull/",
-        "https://github.com/pull/42",
-    ],
-    ids=["no-pull-tail", "no-number", "no-owner-and-repo"],
-)
-def test_an_unsplittable_pull_request_url_is_unasked_with_no_gh_call(ledger, pr_url):
-    """A `pr_url` the check cannot cut into a repo url and an owner/repo
-    never raises, and never reaches `gh` at all (b-72892c)."""
-    repo_id = _repo(ledger)
-    task_id = _task(
-        ledger, repo_id, spec_id="SA-9701", state="READY_FOR_REVIEW", pr_url=pr_url
-    )
+
+_UNSPLITTABLE_URLS = [
+    "https://github.com/owner/repo",
+    "https://github.com/owner/repo/pull/",
+    "https://github.com/pull/42",
+    "https://github.com/repo/pull/5",
+]
+
+
+def _pr_view_only_gh():
+    """A merged answer whose landing check would move the row, refusing
+    any `gh` call past `gh pr view`."""
     landing = _landing_gh(
         {
             "state": "MERGED",
@@ -1745,7 +1750,22 @@ def test_an_unsplittable_pull_request_url_is_unasked_with_no_gh_call(ledger, pr_
         assert argv[:3] == ["gh", "pr", "view"], argv
         return landing(argv)
 
-    result = reconcile(ledger, repo_id, gh=gh)
+    return gh
+
+
+@pytest.mark.parametrize(
+    "pr_url",
+    _UNSPLITTABLE_URLS,
+    ids=["no-pull-tail", "no-number", "no-owner-and-repo", "one-path-segment"],
+)
+def test_an_unsplittable_pull_request_url_is_unasked_with_no_gh_call(ledger, pr_url):
+    """A `pr_url` the check cannot cut into a repo url and an owner/repo
+    never raises, and never reaches `gh` at all (b-72892c)."""
+    repo_id = _repo(ledger)
+    task_id = _task(
+        ledger, repo_id, spec_id="SA-9701", state="READY_FOR_REVIEW", pr_url=pr_url
+    )
+    result = reconcile(ledger, repo_id, gh=_pr_view_only_gh())
 
     assert result.unasked == [task_id]
     assert _state(ledger, task_id) == "READY_FOR_REVIEW"
@@ -1772,6 +1792,15 @@ def test_a_kept_orphaned_row_with_a_pull_request_moves_only_on_a_merge(ledger):
     ready_url = "https://github.com/jtmcn/saffron/pull/705"
     ready_task = _orphan("SA-9714", ready_url)
     no_pr = _orphan("SA-9715")
+    rebut_url = "https://github.com/jtmcn/saffron/pull/706"
+    rebut_task = _task(
+        ledger, repo_id, spec_id="SA-9716", state="REBUTTAL_UNJUDGED", pr_url=rebut_url
+    )
+    exhausted_url = "https://github.com/jtmcn/saffron/pull/707"
+    exhausted_task = _task(
+        ledger, repo_id, spec_id="SA-9717", state="EXHAUSTED", pr_url=exhausted_url
+    )
+    merged_main = {"state": "MERGED", "reviewDecision": None, "baseRefName": "main"}
 
     gh = _FakeGh(
         {
@@ -1787,15 +1816,26 @@ def test_a_kept_orphaned_row_with_a_pull_request_moves_only_on_a_merge(ledger):
                 "reviewDecision": "CHANGES_REQUESTED",
             },
             ready_url: {"state": "OPEN", "reviewDecision": None, "isDraft": False},
+            rebut_url: merged_main,
+            exhausted_url: merged_main,
         }
     )
 
     result = reconcile(ledger, repo_id, gh=gh)
 
-    assert result.merged == [merged_task]
-    assert _state(ledger, merged_task) == "MERGED"
+    assert sorted(result.merged) == sorted([merged_task, rebut_task, exhausted_task])
+    for task_id in (merged_task, rebut_task, exhausted_task):
+        assert _state(ledger, task_id) == "MERGED"
     for task_id in (closed_task, open_task, changes_task, ready_task, no_pr):
         assert _state(ledger, task_id) == "ORPHANED"
     assert sorted(gh.calls) == sorted(
-        (merged_url, closed_url, open_url, changes_url, ready_url)
+        (
+            merged_url,
+            closed_url,
+            open_url,
+            changes_url,
+            ready_url,
+            rebut_url,
+            exhausted_url,
+        )
     )

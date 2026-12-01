@@ -4727,6 +4727,10 @@ def test_reconcile_names_the_base_a_pull_request_merged_into_off_the_default_bra
     task_id = _seed_task(
         ledger, repo_id, spec_id="SY-44", state="READY_FOR_REVIEW", pr_url=url
     )
+    landed_url = "https://github.com/o/r/pull/45"
+    landed_id = _seed_task(
+        ledger, repo_id, spec_id="SY-45", state="READY_FOR_REVIEW", pr_url=landed_url
+    )
     ledger.close()
 
     def fake_gh(argv):
@@ -4737,21 +4741,30 @@ def test_reconcile_names_the_base_a_pull_request_merged_into_off_the_default_bra
         if argv[:2] == ["gh", "api"]:
             return subprocess.CompletedProcess(argv, 0, "ahead", "")
         assert argv[:3] == ["gh", "pr", "view"]
+        base = "main" if argv[3] == landed_url else "saffron/SY-0445"
         body = {
             "state": "MERGED",
             "reviewDecision": None,
-            "baseRefName": "saffron/SY-0445",
+            "baseRefName": base,
             "mergeCommit": {"oid": "e" * 40},
         }
         return subprocess.CompletedProcess(argv, 0, json.dumps(body), "")
 
     monkeypatch.setattr("saffron.cli.run_gh", fake_gh)
 
+    # Beside a landed layer that moves to `MERGED`.
     assert cli.main(["--home", str(home), "reconcile", "--repo", str(repo)]) == 0
-
     out = capsys.readouterr().out
-    assert f"task {task_id}" in out
-    assert "saffron/SY-0445" in out
+    assert f"reconcile: task {landed_id} → MERGED" in out
+    left_lines = [line for line in out.splitlines() if f"task {task_id}'s " in line]
+    assert len(left_lines) == 1 and "saffron/SY-0445" in left_lines[0]
+    assert "→ MERGED" not in left_lines[0]
+    assert _task_state(home, task_id) == "READY_FOR_REVIEW"
+
+    # Again with the left task as the scan's only news.
+    assert cli.main(["--home", str(home), "reconcile", "--repo", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert f"task {task_id}'s " in out and "saffron/SY-0445" in out
     assert "→ MERGED" not in out
     assert "nothing moved" not in out
     assert _task_state(home, task_id) == "READY_FOR_REVIEW"
@@ -4819,7 +4832,7 @@ def _fake_gh_names_a_pull_request(
 
     def fake(argv):
         assert argv[:3] == ["gh", "pr", "view"]
-        if argv[3] != number:
+        if argv[3] != number and argv[3].startswith("https://"):
             return subprocess.CompletedProcess(
                 argv, 0, '{"state": "OPEN", "reviewDecision": null}', ""
             )
@@ -6413,17 +6426,7 @@ _LEFT_REPO_VIEW = json.dumps({"defaultBranchRef": {"name": "main"}})
 # compare answers that confirm a merge left off the default branch.
 _LEFT_MOVES = [
     (state, status)
-    for state in sorted(
-        {
-            "EXHAUSTED",
-            "MERGE_FAILED",
-            "NOT_IMPLEMENTED",
-            "ORPHANED",
-            "READY_FOR_REVIEW",
-            "REBUTTAL_UNJUDGED",
-            "REVIEW_INCOMPLETE",
-        }
-    )
+    for state in sorted(cli._ADOPTABLE_STATES)
     for status in ("ahead", "diverged")
 ]
 
@@ -6450,6 +6453,15 @@ _LEFT_REFUSALS = [
         _LEFT_REPO_VIEW,
         "behind",
     ),
+    (
+        {
+            "state": "MERGED",
+            "baseRefName": "saffron/SA-0445",
+            "mergeCommit": {"oid": "e" * 40},
+        },
+        _LEFT_REPO_VIEW,
+        "identical",
+    ),
     (None, None, None),
     (
         {
@@ -6475,6 +6487,7 @@ _LEFT_REFUSAL_IDS = [
     "closed",
     "merged-into-default",
     "landed-stack-layer",
+    "identical",
     "gh-cannot-describe",
     "failed-compare",
     "unnamed-default-branch",

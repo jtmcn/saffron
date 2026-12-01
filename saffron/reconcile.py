@@ -45,7 +45,7 @@ def run_gh(argv: list[str]) -> subprocess.CompletedProcess[str]:
 PR_PENDING_STATES = frozenset({"READY_FOR_REVIEW", "APPROVED", "CHANGES_REQUESTED"})
 
 # A merge is the one answer that moves a settled task in these states.
-# PACKAGE, `saffron adopt`, and a stamped `ORPHANED` corpse each attach one.
+# `ORPHANED` is here for a row `saffron adopt` kept (b-bad3b0).
 MERGE_ONLY_STATES = (
     frozenset({"EXHAUSTED", "NOT_IMPLEMENTED", "ORPHANED"}) | STALE_PUSH_STATES
 )
@@ -167,7 +167,7 @@ def _pr_status(url: str, gh: GhRunner) -> dict | None:
 def _repo_and_owner(pr_url: str) -> tuple[str, str] | None:
     """`(repo url, owner/repo)`, cut from a pull request url shaped
     `https://<host>/<owner>/<repo>/pull/<n>`. `None` when it cannot be
-    split that way: no `/pull/` tail, no number after it, or no owner
+    split that way: no `/pull/` tail, nothing after it, or no owner
     and repo before it. Never raises on an odd shape (b-72892c)."""
     if "/pull/" not in pr_url:
         return None

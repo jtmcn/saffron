@@ -3274,11 +3274,11 @@ def _adopt(args: argparse.Namespace, ledger: Ledger, out_dir: Path) -> int:
 
     Refuses before any `gh` call for a missing task or an unadoptable
     state. Otherwise it asks `gh` for the url, the head commit and the
-    head branch together, refuses on a missing field or a mismatched
+    head branch together. It refuses on a missing field or a mismatched
     head branch. A different carried url refuses too, unless it merged
-    off the default branch, which it then names (b-72892c).
-
-    Adopting retries. A re-gate's raise exits 2 after the write lands."""
+    off the default branch, which it then names (b-72892c). A refusal
+    exits 1 with no write. Re-adopting the same pull request retries,
+    and a re-gate's raise exits 2 after the write lands."""
     repo = args.repo.resolve()
     url = package_phase.real_remote(repo)
     repo_id = ledger.resolve_repo_id(url)
