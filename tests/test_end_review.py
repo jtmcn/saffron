@@ -1396,7 +1396,7 @@ def test_the_end_review_runs_the_join_lens_first_and_the_layers_on_what_it_left(
     class _NoRows:
         """Stands in for `ledger._db`: every `execute` is a no-op that
         answers `fetchall` with no layer, so `run_end_review`'s own
-        pre-check read, new to this spec, finds nothing to resolve."""
+        pre-check read finds nothing to resolve."""
 
         def execute(self, *args, **kwargs):
             return self
@@ -2024,9 +2024,9 @@ def _resolver_origin(tmp_path: Path, monkeypatch) -> tuple[Path, str, str]:
 def _stacking_gh(ledger, default: str = "main"):
     """A `gh` double answering every `pr view <url> --json baseRefName`
     the way `ledger`'s own rows already stack it: a layer's predecessor's
-    branch, or `default` for a bottom layer. Keeps `branch_heads`'s new
+    branch, or `default` for a bottom layer. Keeps `branch_heads`'s
     pull-request read a no-op everywhere below, so none of these tests'
-    existing candidate-selection assertions change."""
+    candidate-selection assertions depend on it."""
 
     def gh(argv: list[str]) -> subprocess.CompletedProcess[str]:
         assert argv[:3] == ["gh", "pr", "view"]

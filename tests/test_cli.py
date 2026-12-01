@@ -18515,7 +18515,7 @@ def test_both_end_review_paths_print_the_pull_request_base_escalation_and_review
     """Both commands that run a stack's end review refuse such a stack
     before any lens: the in-batch end review `_stack_end_review` builds,
     and `saffron finish`. Each prints one line, `end review:
-    PullRequestBaseRefused: ` followed by the escalation for `SY-1`,
+    PullRequestBaseRefused: ` followed by the escalation line for `SY-1`,
     whose pull request targets a branch no layer carries. No layer
     reaches `review_layer`. The resolver's default `gh` is
     `package_phase.run_gh`, looked up when it reads a pull request base,

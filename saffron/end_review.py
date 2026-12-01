@@ -164,13 +164,13 @@ _PREDECESSOR_BRANCH = "SELECT branch FROM tasks WHERE record_key = ?"
 class PullRequestBaseRefused(ValueError):
     """A layer's pull request targets a branch outside its stack: neither
     the ledger's own predecessor nor another layer of the same batch
-    (`DESIGN.md` §5.7, `b-3e49f0`)."""
+    (ADR 7, `b-3e49f0`)."""
 
 
 def pull_request_base(gh: package_phase.GhRunner, pr_url: str) -> str | None:
     """`gh pr view <pr_url> --json baseRefName --jq .baseRefName`'s own
-    stripped stdout. The same call `publish_finish` made before this
-    existed, so a stub answering that argv still answers it.
+    stripped stdout. It is `publish_finish`'s own call, so a stub
+    answering that argv answers both.
 
     `None` for a non-zero exit. Also `None` for an `OSError` `gh` itself
     raises: the default `gh`, `package_phase.run_gh`, catches none
@@ -243,15 +243,15 @@ def _layer_candidates(
     fetch_default: Callable[[], str],
 ) -> tuple[list[str], str | None]:
     """The ledger's own ordered candidate bases, and any predecessor branch
-    found gone while building them. Reached only for an unreadable, empty
-    or ledger-matching base, never one naming another batch layer.
+    found gone while building them. Reached for an unreadable, empty or
+    ledger-matching base, or a predecessor with no task row.
 
     With a predecessor: its current head, then its recorded head. A gone
-    predecessor branch offers this layer's own parent first, then the
-    predecessor's recorded head. With none: the merge base of the current
-    head and the default branch. Used when the own parent is its ancestor
-    and the pushed head is not. Otherwise the candidate is the pushed
-    head's parent."""
+    predecessor branch offers the pushed head's parent commit first, then
+    the predecessor's recorded head. With none: the merge base of the
+    current head and the default branch, when the pushed head's parent is
+    its ancestor and the pushed head is not. Otherwise the candidate is
+    the pushed head's parent."""
     own_parent = f"{pushed_sha}^"
     if row["predecessor_key"] is None:
         default_head = fetch_default()
@@ -281,8 +281,8 @@ def _layer_candidates(
 def pull_request_base_message(spec_id: str, got: str, wanted: str) -> str:
     """The bare sentence both `publish_finish` and this resolver print for
     a pull request base mismatch, worded once here since `end_review.py`
-    cannot import `finish.py`. Each caller prepends its own `escalate: `
-    literal, never read from here."""
+    cannot import `finish.py`. This resolver prepends an `escalate: `
+    literal, and `publish_finish` its `ESCALATE` constant."""
     return f"{spec_id}'s pull request targets {got}, not {wanted}"
 
 
@@ -292,13 +292,13 @@ def branch_heads(
     """A resolver with `layer_fields`'s own signature, reading a layer at
     its current branch head, not the head PACKAGE pushed (`DESIGN.md` §5.7).
 
-    Fetches each branch and the default branch, caching each once per
-    resolver. Each layer's pull request base is read once too, through
-    `gh`, caching even an unreadable, `None` or empty answer. Equal to
-    the ledger's own choice, that answer leaves `_layer_candidates` to
-    pick the bases as before. One naming another layer of the same
-    batch makes the sole candidate that branch's head, and anything
-    else raises `PullRequestBaseRefused`."""
+    Fetches each branch and the default branch, caching each success once
+    per resolver. A raise is never cached. Each layer's pull request base
+    is read once through `gh`, caching every answer. An unreadable, empty
+    or ledger-matching answer, or a predecessor with no row, leaves
+    `_layer_candidates` to pick. One naming another batch layer makes that
+    branch's head the sole candidate. Any other readable answer raises
+    `PullRequestBaseRefused`."""
     heads: dict[str, str] = {}
     default: list[tuple[str, str]] = []
     pr_bases: dict[str, str | None] = {}
@@ -800,8 +800,8 @@ def run_end_review(
 ) -> StackReview:
     """One stack's whole end review: the join lens first, the layers on
     what it left (ADR 6, principles 40 and 50). First, every layer is
-    read bottom to top through the given `resolve` itself, and a layer
-    outside its own stack raises `PullRequestBaseRefused` there.
+    read bottom to top through `resolve`. A layer whose pull request base
+    lies outside its stack raises `PullRequestBaseRefused` there.
 
     `review_stack` starts a layer only while what remains of
     `reserve_usd` still covers it. An errored join's cost counts the
