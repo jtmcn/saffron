@@ -4,7 +4,7 @@ title: REBUT ends a task unjudged on one API error, with no retry
 status: open
 tier: 2
 filed: 2026-11-22
-specs: []
+specs: [SA-0466]
 prs: []
 commits: []
 cites: [§5.6]

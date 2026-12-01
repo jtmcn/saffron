@@ -100,6 +100,10 @@ verdict session that errors halts the task at `REBUTTING`.
 Amended 2026-11-07, by hand for b-80cc6e: since `SA-0276` each halt this
 paragraph names ends `REBUTTAL_UNJUDGED`, a decided state, and the task is not
 left at `REBUTTING`.
+Amended 2026-12-01, `SA-0466` (b-acecf4): a fix turn that ends with no result
+event and leaves HEAD unmoved attempted nothing. A second fix turn follows it
+on a fresh $10.00 cap, and the reserves open from what that turn left. Both
+turns' costs count, so REBUT can spend past its cap by one crashed fix turn.
 
 Any confirmed blocker reaches `READY_FOR_REVIEW`, whether the implementer
 argued against it or fixed it and stayed green. So do a withdrawn set and a

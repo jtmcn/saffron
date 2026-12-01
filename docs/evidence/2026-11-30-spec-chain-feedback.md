@@ -75,3 +75,23 @@ three concerns were members of step 4 that no witness drove, and a set in
      including an exit-0 call whose effect reads back unchanged.
 122. Where two modules build a set of the same name, the spec names which
      one decides, and a witness case sits where they differ.
+
+## SA-0466 (b-acecf4)
+
+One writer, two reviews, one writer revision and one round of hand fixes.
+The writer took 36 minutes. It found that the operator's cap choice left
+`SA-0462` only $1.96 for a second fix turn. So the delegate asked again, and
+the operator chose a fresh cap. That moved the change into
+`saffron/cell/session.py` and the task to `risk: elevated`. Round 1 found
+two blockers. A note said fresh-cap second turns were refused, and a crash
+with a $0.00 floor had no witness, so a truthiness test passed. Round 2
+found no blocker. Its three concerns were one line the spec counted two
+ways, and two Out of scope paths no witness drove. 28 wrong versions ran
+and were killed. Round 2's three were written by hand and not run.
+
+123. A writer prices the operator's decision against the case that filed
+     the item, and asks again when that case would not be rescued.
+124. A claim on a zero-valued numeric field drives the zero, so a
+     truthiness test is a wrong version.
+125. An Out of scope line saying today's path stands is a member of some
+     criterion's set, or a reviewer will ask which witness drives it.
